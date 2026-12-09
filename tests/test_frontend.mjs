@@ -7,6 +7,7 @@ import {
   buildColumns,
   flattenDisneyPlansAscending,
   formatDisneyMoney,
+  formatEuro,
   formatFxUpdatedDisplay,
   formatProductFreshness,
   formatTime,
@@ -216,13 +217,22 @@ test('formatProductFreshness uses webUpdatedAt and appleUpdatedAt instead of sna
   assert.equal(freshness.fx.text, '2026-11-20');
 });
 
-test('productFromHash resolves chatgpt, google_ultra, disney_plus, and netflix', () => {
+test('productFromHash resolves all 5 products and X Subscription columns/annual format', () => {
+  assert.equal(productFromHash('#x-subscription'), 'x_subscription');
   assert.equal(productFromHash('#netflix'), 'netflix');
   assert.equal(productFromHash('#disney-plus'), 'disney_plus');
   assert.equal(productFromHash('#disney'), 'disney_plus');
   assert.equal(productFromHash('#google-ultra'), 'google_ultra');
   assert.equal(productFromHash('#chatgpt'), 'chatgpt');
   assert.equal(productFromHash(''), 'chatgpt');
+
+  assert.equal(buildColumns('x_subscription', 'all').length, 10);
+  assert.equal(buildColumns('x_subscription', 'monthly').length, 8);
+  assert.equal(buildColumns('x_subscription', 'annual').length, 2);
+  assert.equal(buildColumns('x_subscription', 'web').length, 5);
+  assert.equal(buildColumns('x_subscription', 'apple').length, 5);
+  assert.equal(formatEuro(247.79, 'year'), '≈ €247.79 / 年');
+  assert.equal(formatEuro(5.98, 'month'), '≈ €5.98 / 月');
 });
 
 test('flattenDisneyPlansAscending and sortDisneyCountriesByTier sort strictly by EUR ascending', () => {

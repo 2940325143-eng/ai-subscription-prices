@@ -96,6 +96,7 @@ h2 { font-size: 19px; letter-spacing: -.3px; }
 .tab-badge-purple { background: #f0e8fb; color: #7253a8; }
 .tab-badge-teal { background: var(--teal-bg); color: var(--teal); }
 .tab-badge-red { background: #fdecec; color: #b91c1c; }
+.tab-badge-dark { background: #eaeef5; color: #2d384b; }
 
 .coverage-strip {
   display: flex; align-items: center; gap: 26px; border-top: 1px solid var(--line);
@@ -195,6 +196,7 @@ h2 { font-size: 19px; letter-spacing: -.3px; }
 }
 table { width: 100%; border-collapse: separate; border-spacing: 0; }
 table.wide-chatgpt { min-width: 1180px; }
+table.wide-xsub { min-width: 1080px; }
 table.compact-ultra { min-width: 720px; }
 table.filtered-narrow { min-width: 600px; }
 table.disney-matrix { width: max-content; min-width: 100%; }

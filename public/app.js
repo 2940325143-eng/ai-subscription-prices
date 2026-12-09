@@ -1,4 +1,4 @@
-/* Unified ChatGPT (7-tier), Google AI Ultra (2-tier), Disney+ & Netflix cloud price explorer */
+/* Unified ChatGPT, Google AI Ultra, Disney+, Netflix & The X Subscription cloud price explorer */
 
 export const PRODUCT_CONFIG = Object.freeze({
   chatgpt: Object.freeze({
@@ -70,6 +70,30 @@ export const PRODUCT_CONFIG = Object.freeze({
       { key: 'all_asc', label: '全部套餐升序（低→高）' },
     ]),
   }),
+  x_subscription: Object.freeze({
+    key: 'x_subscription',
+    mode: 'fixed_channels',
+    disableSuspectGuard: true,
+    title: 'The X Subscription',
+    eyebrow: 'OFFICIAL DIRECT CATALOG · WEB + APP STORE · NO TOP-10 LIMIT',
+    description: '免住宅代理直连 xAI 官方计费目录（不依赖 Apple Top 10）采集全球 5 档订阅：Plus 月付、Premium 月付、Premium 年付（全年一次扣款总额）、Super 月付、Ultra 月付，官网与 App Store 共 10 列对比。',
+    note: '官网直连 STRIPE 目录（platform=1）；App Store 端 Plus 走 Grok Advanced Commerce（platform=3），Premium（月/年）、Super、Ultra 采用精确 APPLE_IAP（platform=6）目录价。Premium 年付为全年总价（≈ €xx / 年），不按月折算。',
+    footnote: '点击任意价格格查看官方计费平台、计税口径与候选对比。云端通过 GitHub Encrypted Secret（X_SUBSCRIPTION_COOKIES_JSON）每日 05:05 零代理自动同步；若会话到期将自动保留上次有效数据。',
+    plans: Object.freeze([
+      { key: 'plus', label: 'Plus 月付', badge: 'Plus', badgeClass: '', channels: ['web', 'apple'], group: 'monthly', period: 'month' },
+      { key: 'premium', label: 'Premium 月付', badge: 'Premium', badgeClass: '', channels: ['web', 'apple'], group: 'monthly', period: 'month' },
+      { key: 'premiumAnnual', label: 'Premium 年付', badge: '年付', badgeClass: 'tier-team', channels: ['web', 'apple'], group: 'annual', period: 'year' },
+      { key: 'super', label: 'Super 月付', badge: 'Super', badgeClass: 'tier-purple', channels: ['web', 'apple'], group: 'monthly', period: 'month' },
+      { key: 'ultra', label: 'Ultra 月付', badge: 'Ultra', badgeClass: 'tier-purple', channels: ['web', 'apple'], group: 'monthly', period: 'month' },
+    ]),
+    filters: Object.freeze([
+      { key: 'all', label: '全部 5 档' },
+      { key: 'monthly', label: '月付 4 档' },
+      { key: 'annual', label: '仅 Premium 年付' },
+      { key: 'web', label: '仅官网' },
+      { key: 'apple', label: '仅 App Store' },
+    ]),
+  }),
 });
 
 export const state = {
@@ -104,6 +128,7 @@ export function safeSourceUrl(value) {
 
 export function productFromHash(hash = typeof location !== 'undefined' ? location.hash : '') {
   const h = String(hash || '').toLowerCase();
+  if (h.includes('x-sub') || h.includes('x_sub') || h === '#x') return 'x_subscription';
   if (h.includes('netflix')) return 'netflix';
   if (h.includes('disney')) return 'disney_plus';
   if (h.includes('google') || h.includes('ultra')) return 'google_ultra';
@@ -121,6 +146,8 @@ export function buildColumns(productKey, filterKey = 'all') {
   for (const plan of cfg.plans) {
     if (filterKey === 'personal' && plan.group !== 'personal') continue;
     if (filterKey === 'team' && plan.group !== 'team') continue;
+    if (filterKey === 'monthly' && plan.group !== 'monthly') continue;
+    if (filterKey === 'annual' && plan.group !== 'annual') continue;
     for (const ch of plan.channels) {
       if (filterKey === 'web' && ch !== 'web') continue;
       if (filterKey === 'apple' && ch !== 'apple') continue;
@@ -130,6 +157,7 @@ export function buildColumns(productKey, filterKey = 'all') {
         planLabel: plan.label,
         badge: plan.badge,
         badgeClass: plan.badgeClass,
+        period: plan.period || 'month',
         source: ch,
         sourceLabel: ch === 'web' ? '官网' : 'App Store',
       });
@@ -159,7 +187,9 @@ export function applyOverridesAndGuardToProduct(productKey, rawProd, overridesDo
         }
       }
     }
-    applySameCurrencyGuard(row, applePlans);
+    if (!cfg.disableSuspectGuard) {
+      applySameCurrencyGuard(row, applePlans);
+    }
   }
   return prod;
 }
@@ -383,9 +413,9 @@ export function formatDisneyMoney(amount, currency) {
   return formatMoney(amount, cur);
 }
 
-export function formatEuro(eur) {
+export function formatEuro(eur, period = 'month') {
   if (typeof eur !== 'number' || !Number.isFinite(eur)) return '待更新汇率';
-  return `≈ €${eur.toFixed(2)} / 月`;
+  return `≈ €${eur.toFixed(2)} / ${period === 'year' ? '年' : '月'}`;
 }
 
 export function formatTime(iso) {
@@ -481,10 +511,11 @@ function renderHeaderAndStats(prod) {
   if (minSec) minSec.hidden = isDynamic;
   const appleItem = document.getElementById('appleUpdatedItem');
   if (appleItem) appleItem.hidden = isDynamic;
+  const hideSuspectUi = isDynamic || Boolean(cfg.disableSuspectGuard);
   const suspectStat = document.getElementById('suspectStatItem');
-  if (suspectStat) suspectStat.hidden = isDynamic;
+  if (suspectStat) suspectStat.hidden = hideSuspectUi;
   const historyStat = document.getElementById('historyStatItem');
-  if (historyStat) historyStat.hidden = isDynamic;
+  if (historyStat) historyStat.hidden = hideSuspectUi;
   const totalPlansStat = document.getElementById('totalPlansStatItem');
   if (totalPlansStat) totalPlansStat.hidden = !isDynamic;
   const maxTiersStat = document.getElementById('maxTiersStatItem');
@@ -492,19 +523,23 @@ function renderHeaderAndStats(prod) {
   const verifiedOnlyLabel = document.getElementById('verifiedOnlyLabel');
   if (verifiedOnlyLabel) verifiedOnlyLabel.hidden = isDynamic;
   const suspectOnlyLabel = document.getElementById('suspectOnlyLabel');
-  if (suspectOnlyLabel) suspectOnlyLabel.hidden = isDynamic;
+  if (suspectOnlyLabel) suspectOnlyLabel.hidden = hideSuspectUi;
   const validStatLabel = document.getElementById('validStatLabel');
-  if (validStatLabel) validStatLabel.textContent = isDynamic ? '含月付地区' : '含有效月价地区';
+  if (validStatLabel) validStatLabel.textContent = isDynamic ? '含月付地区' : cfg.disableSuspectGuard ? '含有效价格地区' : '含有效月价地区';
   const searchInput = document.getElementById('searchInput');
   if (searchInput) searchInput.placeholder = isDynamic ? '搜索国家 / 代码 / 套餐' : '搜索国家 / 代码';
   const footnoteEl = document.getElementById('tableFootnote');
   if (footnoteEl) footnoteEl.textContent = cfg.footnote || DEFAULT_FOOTNOTE;
+  const minTitleEl = document.getElementById('minimumTitle');
+  if (minTitleEl) minTitleEl.textContent = cfg.key === 'x_subscription' ? '最低价看板（含年付总额）' : '最低月价看板';
   const tableTitleEl = document.getElementById('tableTitle');
   if (tableTitleEl) {
     tableTitleEl.textContent = isDynamic
       ? state.tierFilter === 'all_asc'
         ? `${cfg.title} 全部月付套餐升序`
         : `${cfg.title} 各地区月付分档（由低到高）`
+      : cfg.key === 'x_subscription'
+      ? 'The X Subscription 各地区 5 档价格'
       : '各地区订阅月价';
   }
 
@@ -582,7 +617,7 @@ function renderHeaderAndStats(prod) {
   }
 
   const guardNotice = document.getElementById('guardNotice');
-  if (!isDynamic && suspectCells > 0) {
+  if (!isDynamic && !cfg.disableSuspectGuard && suspectCells > 0) {
     guardNotice.innerHTML = `<span>检测到 <strong>${suspectCells}</strong> 个同币种 App Store 公开价明显低于官网（&lt; 65%，疑似老用户旧续订价占住 Top 10），已标黄警示并自动排除出最低价看板。</span><button id="jumpSuspectBtn" type="button" class="guard-link-btn">${state.suspectOnly ? '恢复查看全部地区' : '仅看这些标疑地区'}</button>`;
     guardNotice.hidden = false;
     document.getElementById('jumpSuspectBtn').addEventListener('click', () => {
@@ -590,6 +625,9 @@ function renderHeaderAndStats(prod) {
       document.getElementById('suspectOnlyInput').checked = state.suspectOnly;
       renderAll();
     });
+  } else if (cfg.key === 'x_subscription' && prod?.cookieStatus === 'expired_or_missing') {
+    guardNotice.innerHTML = `<span>云端会话 Secret（<code>X_SUBSCRIPTION_COOKIES_JSON</code>）当前未配置或已过期，页面已自动保留最近一次核验价格。更新 GitHub Secret 后下次刷新即可恢复同步。</span>`;
+    guardNotice.hidden = false;
   } else {
     guardNotice.hidden = true;
   }
@@ -638,14 +676,14 @@ function renderMinimumGrid(prod, cols) {
     } else if (cell.historyRetained) {
       tags.push(`<span class="card-tag">历史新价 · ${escapeHTML(formatDateOnly(cell.historyLastSeen || cell.observedAt))}</span>`);
     }
-    if (column.source === 'web' && (cell.tax === 'inclusive' || cell.taxInclusive)) {
+    if (state.activeProduct === 'chatgpt' && column.source === 'web' && (cell.tax === 'inclusive' || cell.taxInclusive)) {
       tags.push(`<span class="card-tag tax">含税</span>`);
     }
     return `<button type="button" class="minimum-card ${toneClass} ${selected}" data-sort-col="${column.key}">
       <div class="card-heading"><span>${escapeHTML(column.planLabel)}</span><span class="source-label">${escapeHTML(column.sourceLabel)}</span></div>
       <div class="minimum-country">${escapeHTML(country.flag || '')} ${escapeHTML(country.name)} (${escapeHTML(country.code)})</div>
       <div class="minimum-local">${escapeHTML(formatMoney(cell.amount, cell.currency))}</div>
-      <div class="minimum-eur">${escapeHTML(formatEuro(euro))}</div>
+      <div class="minimum-eur">${escapeHTML(formatEuro(euro, column.period || cell.period || 'month'))}</div>
       ${tags.join('')}
     </button>`;
   }).join('');
@@ -665,6 +703,8 @@ function buildTableHeader(cols) {
   const table = document.getElementById('priceTable');
   table.className = state.activeProduct === 'chatgpt' && cols.length >= 9
     ? 'wide-chatgpt'
+    : state.activeProduct === 'x_subscription' && cols.length >= 8
+    ? 'wide-xsub'
     : state.activeProduct === 'google_ultra' && cols.length === 4
     ? 'compact-ultra'
     : 'filtered-narrow';
@@ -746,7 +786,7 @@ function renderCellHtml(row, col, idx, cols) {
     } else if (cell.historyRetained) {
       badges.push(`<span class="cell-badge badge-history">历史新价 ${escapeHTML(formatDateOnly(cell.historyLastSeen || cell.observedAt))}</span>`);
     }
-    if (col.source === 'web' && (cell.tax === 'inclusive' || cell.taxInclusive)) {
+    if (state.activeProduct === 'chatgpt' && col.source === 'web' && (cell.tax === 'inclusive' || cell.taxInclusive)) {
       badges.push(`<span class="cell-badge badge-tax">含税</span>`);
     }
 
@@ -759,7 +799,7 @@ function renderCellHtml(row, col, idx, cols) {
 
     inner = `
       <div class="local-price">${escapeHTML(formatMoney(cell.amount, cell.currency))}</div>
-      <div class="eur-price">${escapeHTML(formatEuro(eur))}</div>
+      <div class="eur-price">${escapeHTML(formatEuro(eur, col.period || cell.period || 'month'))}</div>
       ${sourceTag}
       ${badges.join('')}
     `;
@@ -1136,6 +1176,16 @@ function openDetailDialog(countryCode, channel, planKey) {
   if (channel === 'web' && state.activeProduct === 'chatgpt' && (cell.tax === 'exclusive' || cell.tax === 'inclusive' || cell.taxInclusive)) {
     const isInc = cell.tax === 'inclusive' || cell.taxInclusive;
     extraFieldsHtml += `<dt>计税口径</dt><dd>${isInc ? '含税直出（tax: inclusive，官方该地区未提供不含税节点，已标「含税」纳入排名）' : '不含税直出（tax: exclusive）'}</dd>`;
+  } else if (state.activeProduct === 'x_subscription') {
+    if (cell.tax === 'exclusive' || cell.tax === 'inclusive') {
+      extraFieldsHtml += `<dt>计税口径</dt><dd>${cell.tax === 'inclusive' ? '含税（INCLUSIVE）' : '不含税（EXCLUSIVE）'}</dd>`;
+    }
+    if (cell.evidence?.billingPlatform) {
+      extraFieldsHtml += `<dt>官方计费平台</dt><dd>${escapeHTML(cell.evidence.billingPlatform)} (platform=${escapeHTML(cell.evidence.billingPlatformId)})</dd>`;
+    }
+    if (cell.evidence?.skuId) {
+      extraFieldsHtml += `<dt>官方 SKU</dt><dd>${escapeHTML(cell.evidence.skuId)}</dd>`;
+    }
   }
   if (cell.appName) {
     extraFieldsHtml += `<dt>来源 App</dt><dd>${escapeHTML(cell.appName)} (ID ${escapeHTML(cell.appId || '—')})</dd>`;
@@ -1188,8 +1238,8 @@ function openDetailDialog(countryCode, channel, planKey) {
   }
 
   document.getElementById('detailBody').innerHTML = `
-    <div class="detail-price">${valid ? escapeHTML(formatMoney(cell.amount, cell.currency)) : '暂无可核验月价'}</div>
-    <div class="detail-eur">${valid ? escapeHTML(formatEuro(eur)) : `状态：${escapeHTML(cell.status || 'pending')}`}</div>
+    <div class="detail-price">${valid ? escapeHTML(formatMoney(cell.amount, cell.currency)) : '暂无可核验价格'}</div>
+    <div class="detail-eur">${valid ? escapeHTML(formatEuro(eur, colCfg?.period || cell.period || 'month')) : `状态：${escapeHTML(cell.status || 'pending')}`}</div>
     ${suspectHtml}
     <dl class="detail-grid">
       <dt>采集时间</dt><dd>${escapeHTML(formatTime(cell.observedAt))}</dd>
@@ -1299,7 +1349,7 @@ function renderAdminBody() {
   }
 
   const secrets = state.admin.status?.proxySecrets || {};
-  const secretPills = ['IPROYAL_PROXY_USER', 'IPROYAL_PROXY_PASS', 'IPROYAL_PROXY_ENDPOINT'].map((name) => {
+  const secretPills = ['IPROYAL_PROXY_USER', 'IPROYAL_PROXY_PASS', 'IPROYAL_PROXY_ENDPOINT', 'X_SUBSCRIPTION_COOKIES_JSON'].map((name) => {
     const info = secrets[name] || {};
     return `<span class="secret-pill ${info.configured ? 'ok' : 'missing'}">${info.configured ? '✓' : '!'} ${escapeHTML(name)}${info.updatedAt ? ` (${escapeHTML(formatDateOnly(info.updatedAt))})` : ''}</span>`;
   }).join('');
@@ -1309,7 +1359,7 @@ function renderAdminBody() {
 
   body.innerHTML = `
     <div class="admin-section">
-      <h3>1. GitHub Actions 住宅代理 Secrets 状态（凭据不回传浏览器）</h3>
+      <h3>1. GitHub Actions Secrets 状态（代理与 X 会话凭据均不回传浏览器）</h3>
       <div>${secretPills}</div>
       <p class="subtle" style="margin-top:4px">${state.admin.status?.githubConfigured ? `仓库：${escapeHTML(state.admin.status.repo)} · 仅服务端核对是否存在` : '未配置 GITHUB_TOKEN / GITHUB_REPO'}</p>
       <div class="button-row">
@@ -1324,11 +1374,12 @@ function renderAdminBody() {
       <form id="dispatchRefreshForm" class="form-grid">
         <label class="form-field">产品
           <select name="product">
-            <option value="all">全部（ChatGPT + Google AI Ultra + Disney+ + Netflix）</option>
+            <option value="all">全部（ChatGPT + Google + Disney+ + Netflix + X）</option>
             <option value="chatgpt">仅 ChatGPT（7 档）</option>
             <option value="google_ultra">仅 Google AI Ultra（2 档）</option>
             <option value="disney_plus">仅 Disney+（官网直连，零代理）</option>
             <option value="netflix">仅 Netflix（官网直连，零代理）</option>
+            <option value="x_subscription">仅 The X Subscription（官方目录直连，零代理）</option>
           </select>
         </label>
         <label class="form-field">渠道范围
@@ -1354,7 +1405,7 @@ function renderAdminBody() {
     </div>
 
     <div class="admin-section">
-      <h3>3. 最近云端任务（含每日 05:05 Apple、Disney+ 与 Netflix 巡检）</h3>
+      <h3>3. 最近云端任务（含每日 05:05 Apple、Disney+、Netflix 与 X 巡检）</h3>
       ${runs.length ? `<ul class="candidate-list">${runs.map((r) => `<li><strong>${escapeHTML(r.name)}</strong> · ${escapeHTML(r.status)} ${r.conclusion ? `(${escapeHTML(r.conclusion)})` : ''} · ${escapeHTML(formatTime(r.updatedAt))} <a href="${escapeHTML(r.htmlUrl)}" target="_blank" rel="noreferrer">日志 ↗</a></li>`).join('')}</ul>` : '<p class="subtle">暂无最近运行记录。</p>'}
     </div>
 
@@ -1497,7 +1548,9 @@ async function boot() {
       const scrollBox = document.getElementById('priceTableScroll');
       if (scrollBox) scrollBox.scrollLeft = 0;
       const nextHash =
-        next === 'netflix'
+        next === 'x_subscription'
+          ? '#x-subscription'
+          : next === 'netflix'
           ? '#netflix'
           : next === 'disney_plus'
           ? '#disney-plus'

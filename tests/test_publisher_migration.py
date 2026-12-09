@@ -10,7 +10,7 @@ class PublisherAndMigrationTests(unittest.TestCase):
     def test_migrated_published_json_integrity_and_tr_flag(self):
         pub = json.loads(PUBLISHED_PATH.read_text(encoding="utf-8"))
         self.assertEqual(pub["schemaVersion"], 2)
-        self.assertLess(PUBLISHED_PATH.stat().st_size, 5 * 1024 * 1024)
+        self.assertLess(PUBLISHED_PATH.stat().st_size, 15 * 1024 * 1024)
         self.assertTrue(LEDGER_PATH.is_file())
 
         cg = pub["products"]["chatgpt"]
@@ -76,6 +76,17 @@ class PublisherAndMigrationTests(unittest.TestCase):
             self.assertGreaterEqual(len(row["plans"]), 3, f"Netflix {row['code']} has fewer than 3 plans")
             amounts = [p["amount"] for p in row["plans"]]
             self.assertEqual(amounts, sorted(amounts), f"Netflix {row['code']} not sorted ascending")
+
+        # The X Subscription snapshot integrity
+        xs = pub["products"]["x_subscription"]
+        self.assertEqual(len(xs["countries"]), 212)
+        self.assertEqual(xs["summary"]["errorCells"], 0)
+        self.assertGreaterEqual(xs["summary"]["validRegions"], 180)
+        self.assertGreaterEqual(xs["summary"]["webValidCells"], 900)
+        self.assertGreaterEqual(xs["summary"]["appleValidCells"], 840)
+        us_x = next(r for r in xs["countries"] if r["code"] == "US")
+        self.assertEqual(us_x["web"]["cells"]["premiumAnnual"]["period"], "year")
+        self.assertEqual(us_x["apple"]["cells"]["premiumAnnual"]["period"], "year")
 
     def test_manual_override_clears_tr_suspect_and_retains_raw_observed(self):
         pub = json.loads(PUBLISHED_PATH.read_text(encoding="utf-8"))

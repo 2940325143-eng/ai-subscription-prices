@@ -155,6 +155,19 @@ test('authenticated refresh dispatches GitHub Actions workflow and validates inp
   assert.equal(netflixRes.status, 202);
   const netflixBody = JSON.parse(dispatchedCalls[2].init.body);
   assert.deepEqual(netflixBody.inputs, { product: 'netflix', scope: 'web', mode: 'full', countries: '' });
+
+  const xRes = await handleApiRequest(
+    new Request('https://example.com/api/admin/refresh', {
+      method: 'POST',
+      headers: { cookie, 'content-type': 'application/json' },
+      body: JSON.stringify({ product: 'x_subscription', scope: 'all', mode: 'full', countries: '' }),
+    }),
+    ENV,
+    { fetch: mockFetch },
+  );
+  assert.equal(xRes.status, 202);
+  const xBody = JSON.parse(dispatchedCalls[3].init.body);
+  assert.deepEqual(xBody.inputs, { product: 'x_subscription', scope: 'all', mode: 'full', countries: '' });
 });
 
 test('admin status returns GitHub secret presence metadata only and never leaks values', async () => {
@@ -188,6 +201,7 @@ test('admin status returns GitHub secret presence metadata only and never leaks 
   assert.equal(data.proxySecrets.IPROYAL_PROXY_USER.configured, true);
   assert.equal(data.proxySecrets.IPROYAL_PROXY_PASS.configured, false);
   assert.equal(data.proxySecrets.IPROYAL_PROXY_ENDPOINT.configured, true);
+  assert.equal(data.proxySecrets.X_SUBSCRIPTION_COOKIES_JSON.configured, false);
 });
 
 test('overrides POST & DELETE update overrides.json via GitHub Contents API with 409 SHA retry', async () => {

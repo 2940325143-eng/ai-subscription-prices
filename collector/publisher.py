@@ -424,6 +424,84 @@ def _finalize_dynamic_plans(prod: dict[str, Any], fx: dict[str, Any]) -> dict[st
 
 _finalize_disney_plus = _finalize_dynamic_plans
 
+X_SUBSCRIPTION_PLANS = ("plus", "premium", "premiumAnnual", "super", "ultra")
+
+
+def _finalize_x_subscription(
+    x_prod: dict[str, Any],
+    overrides: dict[str, Any],
+    now_at: str,
+) -> dict[str, Any]:
+    rows = x_prod.get("countries") or []
+    override_entries = (overrides or {}).get("entries") or {}
+    counts = {
+        "candidateCount": len(rows),
+        "displayedCount": 0,
+        "excludedCount": 0,
+        "validRegions": 0,
+        "webValidCells": 0,
+        "appleValidCells": 0,
+        "pendingCells": 0,
+        "errorCells": 0,
+        "suspectCells": 0,
+        "historyRetainedCells": 0,
+        "historyStaleCells": 0,
+        "overrideCells": 0,
+    }
+    for row in rows:
+        cc = str(row.get("code") or "").upper()
+        web_cells = (row.setdefault("web", {"status": "pending", "cells": {}})).setdefault("cells", {})
+        apple_cells = (row.setdefault("apple", {"status": "pending", "cells": {}})).setdefault("cells", {})
+
+        for plan in X_SUBSCRIPTION_PLANS:
+            ov_web = override_entries.get(f"x_subscription:{cc}:web:{plan}")
+            if ov_web:
+                web_cells[plan] = apply_override_to_cell(web_cells.get(plan) or {"plan": plan}, ov_web)
+                if plan == "premiumAnnual":
+                    web_cells[plan]["period"] = "year"
+                counts["overrideCells"] += 1
+            ov_apple = override_entries.get(f"x_subscription:{cc}:apple:{plan}")
+            if ov_apple:
+                apple_cells[plan] = apply_override_to_cell(apple_cells.get(plan) or {"plan": plan}, ov_apple)
+                if plan == "premiumAnnual":
+                    apple_cells[plan]["period"] = "year"
+                counts["overrideCells"] += 1
+
+        web_unavail = bool(row["web"].get("availabilityConfirmed")) and all(
+            (web_cells.get(p) or {}).get("status") == "unavailable" for p in X_SUBSCRIPTION_PLANS
+        )
+        apple_unavail = bool(row["apple"].get("availabilityConfirmed")) and all(
+            (apple_cells.get(p) or {}).get("status") == "unavailable" for p in X_SUBSCRIPTION_PLANS
+        )
+        row["excluded"] = bool(row.get("excluded") or (web_unavail and apple_unavail))
+        if row["excluded"]:
+            counts["excludedCount"] += 1
+            continue
+        counts["displayedCount"] += 1
+        any_valid = False
+        for ch_name, cells_dict, counter_key in (
+            ("web", web_cells, "webValidCells"),
+            ("apple", apple_cells, "appleValidCells"),
+        ):
+            for plan in X_SUBSCRIPTION_PLANS:
+                c = cells_dict.get(plan) or {}
+                if (
+                    c.get("status") == "ok"
+                    and type(c.get("amount")) in (int, float)
+                    and math.isfinite(c["amount"])
+                    and c["amount"] > 0
+                    and re.fullmatch(r"[A-Z]{3}", str(c.get("currency") or ""))
+                ):
+                    counts[counter_key] += 1
+                    any_valid = True
+                elif c.get("status") == "error":
+                    counts["errorCells"] += 1
+                elif c.get("status") != "unavailable":
+                    counts["pendingCells"] += 1
+        if any_valid:
+            counts["validRegions"] += 1
+    return counts
+
 
 def build_published_snapshot(
     raw_products: dict[str, dict],
@@ -487,6 +565,14 @@ def build_published_snapshot(
             dyn_prod["updatedAt"] = now_at
             products_payload[dyn_key] = dyn_prod
 
+    if isinstance(raw_products.get("x_subscription"), dict):
+        x_prod = copy.deepcopy(raw_products["x_subscription"])
+        x_prod["summary"] = _finalize_x_subscription(x_prod, overrides, now_at)
+        x_prod.setdefault("plans", list(X_SUBSCRIPTION_PLANS))
+        x_prod.setdefault("applePlans", list(X_SUBSCRIPTION_PLANS))
+        x_prod["updatedAt"] = now_at
+        products_payload["x_subscription"] = x_prod
+
     # Trim fx payload slightly if needed while keeping all rates
     fx_clean = {
         "sourceUrl": fx.get("sourceUrl"),
@@ -498,7 +584,7 @@ def build_published_snapshot(
     return {
         "schemaVersion": 2,
         "updatedAt": now_at,
-        "patrolSchedule": "每天北京时间 05:05 自动直连巡检 Apple、Disney+ 与 Netflix（零住宅代理流量）",
+        "patrolSchedule": "每天北京时间 05:05 自动直连巡检 Apple、Disney+、Netflix 与 X Subscription（零住宅代理流量）",
         "fx": fx_clean,
         "products": products_payload,
     }

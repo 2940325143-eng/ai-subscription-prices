@@ -28,7 +28,9 @@ jobs:
       - name: Install collector dependencies
         run: python -m pip install --upgrade pip && pip install -r requirements.txt
 
-      - name: Run daily direct Apple, Disney+ & Netflix patrol (zero proxy traffic)
+      - name: Run daily direct Apple, Disney+, Netflix & X Subscription patrol (zero proxy traffic)
+        env:
+          X_SUBSCRIPTION_COOKIES_JSON: ${{ secrets.X_SUBSCRIPTION_COOKIES_JSON || '' }}
         run: python3 -m collector.cli --product all --scope apple --mode full
 
       - name: Commit updated pricing snapshot and ledger
@@ -37,7 +39,7 @@ jobs:
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
             git add public/data/
-            git commit -m "chore(data): daily Apple, Disney+ & Netflix patrol & FX update"
+            git commit -m "chore(data): daily Apple, Disney+, Netflix & X patrol & FX update"
             git pull --rebase --autostash origin main
             git push origin main
           else

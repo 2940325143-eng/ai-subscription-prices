@@ -11,6 +11,7 @@ const PROXY_SECRET_NAMES = Object.freeze([
   'IPROYAL_PROXY_USER',
   'IPROYAL_PROXY_PASS',
   'IPROYAL_PROXY_ENDPOINT',
+  'X_SUBSCRIPTION_COOKIES_JSON',
 ]);
 
 const VALID_PLANS = Object.freeze({
@@ -21,6 +22,10 @@ const VALID_PLANS = Object.freeze({
   google_ultra: Object.freeze({
     web: Object.freeze(['ultra5x', 'ultra20x']),
     apple: Object.freeze(['ultra5x', 'ultra20x']),
+  }),
+  x_subscription: Object.freeze({
+    web: Object.freeze(['plus', 'premium', 'premiumAnnual', 'super', 'ultra']),
+    apple: Object.freeze(['plus', 'premium', 'premiumAnnual', 'super', 'ultra']),
   }),
 });
 
@@ -432,8 +437,8 @@ export async function handleApiRequest(request, env = {}, deps = {}) {
     const mode = String(body.mode || 'full');
     const rawCountries = String(body.countries || '').trim().toUpperCase();
 
-    if (!['all', 'chatgpt', 'google_ultra', 'disney_plus', 'netflix'].includes(product)) {
-      return jsonResponse({ ok: false, error: 'product 参数必须是 all、chatgpt、google_ultra、disney_plus 或 netflix' }, 400);
+    if (!['all', 'chatgpt', 'google_ultra', 'disney_plus', 'netflix', 'x_subscription'].includes(product)) {
+      return jsonResponse({ ok: false, error: 'product 参数必须是 all、chatgpt、google_ultra、disney_plus、netflix 或 x_subscription' }, 400);
     }
     if (!['apple', 'web', 'all'].includes(scope)) {
       return jsonResponse({ ok: false, error: 'scope 参数必须是 apple、web 或 all' }, 400);

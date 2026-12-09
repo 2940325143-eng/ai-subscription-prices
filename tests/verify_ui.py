@@ -277,6 +277,30 @@ def main() -> int:
                     assert "help.netflix.com" in nf_detail, "Netflix detail modal missing official help.netflix.com link"
                     page.locator("#closeDetailsBtn").click()
 
+                # Switch to The X Subscription tab (5 plans x 2 channels = 10 columns, incl. Premium Annual)
+                page.locator("#tabXSubscription").click()
+                page.wait_for_selector("text=Premium 年付")
+                overflow_x = page.evaluate("document.documentElement.scrollWidth > window.innerWidth")
+                assert not overflow_x, f"X Subscription viewport {vp} horizontal overflow detected"
+                assert page.locator("#minimumSection").is_visible(), f"#minimumSection must be visible on X Subscription at {vp}"
+                assert page.locator("#appleUpdatedItem").is_visible(), f"#appleUpdatedItem must be visible on X Subscription at {vp}"
+                assert page.locator("#minimumGrid .minimum-card").count() == 10, f"Expected 10 X Subscription min cards at {vp}"
+                assert "/ 年" in page.locator("#minimumGrid").inner_text(), f"Premium Annual min card missing '/ 年' suffix at {vp}"
+                assert page.locator("#tableHead th.channel-head").count() == 10, f"Expected 10 X Subscription columns at {vp}"
+
+                page.get_by_role("button", name="仅 Premium 年付").click()
+                assert page.locator("#tableHead th.channel-head").count() == 2
+                page.get_by_role("button", name="全部 5 档").click()
+                assert page.locator("#tableHead th.channel-head").count() == 10
+
+                if vp["width"] == 1440:
+                    page.locator("#searchInput").fill("美国")
+                    page.locator('button.price-button[data-country="US"][data-channel="apple"][data-plan="premiumAnnual"]').click()
+                    x_detail = page.locator("#detailBody").inner_text()
+                    assert "300.00" in x_detail and "/ 年" in x_detail and "APPLE_IAP" in x_detail, f"Unexpected X Subscription detail modal: {x_detail[:200]}"
+                    page.locator("#closeDetailsBtn").click()
+                    page.locator("#searchInput").fill("")
+
                 page.close()
             browser.close()
     finally:
@@ -287,7 +311,7 @@ def main() -> int:
     unexpected_console = [m for m in console_errors if "401" not in m]
     assert not unexpected_console, f"Unexpected console errors: {unexpected_console}"
     assert not page_errors, f"Uncaught page errors: {page_errors}"
-    print("PLAYWRIGHT QA PASSED: 1440px, 903px, 390px viewports, ChatGPT, Google Ultra, Disney+ & Netflix.")
+    print("PLAYWRIGHT QA PASSED: 1440px, 903px, 390px viewports, ChatGPT, Google Ultra, Disney+, Netflix & X Subscription.")
     return 0
 
 

@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       product:
-        description: Product to refresh (all, chatgpt, google_ultra, disney_plus, netflix)
+        description: Product to refresh (all, chatgpt, google_ultra, disney_plus, netflix, x_subscription)
         required: true
         default: all
         type: choice
@@ -14,6 +14,7 @@ on:
           - google_ultra
           - disney_plus
           - netflix
+          - x_subscription
       scope:
         description: Channel scope (apple, web, all)
         required: true
@@ -63,9 +64,10 @@ jobs:
 
       - name: Run cloud price collector
         env:
-          IPROYAL_PROXY_USER: ${{ inputs.product != 'disney_plus' && inputs.product != 'netflix' && inputs.scope != 'apple' && secrets.IPROYAL_PROXY_USER || '' }}
-          IPROYAL_PROXY_PASS: ${{ inputs.product != 'disney_plus' && inputs.product != 'netflix' && inputs.scope != 'apple' && secrets.IPROYAL_PROXY_PASS || '' }}
-          IPROYAL_PROXY_ENDPOINT: ${{ inputs.product != 'disney_plus' && inputs.product != 'netflix' && inputs.scope != 'apple' && secrets.IPROYAL_PROXY_ENDPOINT || '' }}
+          IPROYAL_PROXY_USER: ${{ inputs.product != 'disney_plus' && inputs.product != 'netflix' && inputs.product != 'x_subscription' && inputs.scope != 'apple' && secrets.IPROYAL_PROXY_USER || '' }}
+          IPROYAL_PROXY_PASS: ${{ inputs.product != 'disney_plus' && inputs.product != 'netflix' && inputs.product != 'x_subscription' && inputs.scope != 'apple' && secrets.IPROYAL_PROXY_PASS || '' }}
+          IPROYAL_PROXY_ENDPOINT: ${{ inputs.product != 'disney_plus' && inputs.product != 'netflix' && inputs.product != 'x_subscription' && inputs.scope != 'apple' && secrets.IPROYAL_PROXY_ENDPOINT || '' }}
+          X_SUBSCRIPTION_COOKIES_JSON: ${{ (inputs.product == 'all' || inputs.product == 'x_subscription') && secrets.X_SUBSCRIPTION_COOKIES_JSON || '' }}
         run: |
           python3 -m collector.cli \
             --product "${{ inputs.product }}" \
