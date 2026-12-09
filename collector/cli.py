@@ -7,7 +7,7 @@ import copy
 import sys
 import threading
 
-from collector import chatgpt_apple, chatgpt_web, disney_web, google_apple, google_web
+from collector import chatgpt_apple, chatgpt_web, disney_web, google_apple, google_web, netflix_web
 from collector.common import (
     DATA_DIR,
     fetch_bank_of_italy_fx,
@@ -29,8 +29,8 @@ from collector.publisher import (
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description="Collect ChatGPT, Google AI Ultra & Disney+ global monthly prices.")
-    parser.add_argument("--product", choices=("all", "chatgpt", "google_ultra", "disney_plus"), default="all")
+    parser = argparse.ArgumentParser(description="Collect ChatGPT, Google AI Ultra, Disney+ & Netflix global monthly prices.")
+    parser.add_argument("--product", choices=("all", "chatgpt", "google_ultra", "disney_plus", "netflix"), default="all")
     parser.add_argument("--scope", choices=("apple", "web", "all"), default="apple")
     parser.add_argument("--mode", choices=("full", "retry"), default="full")
     parser.add_argument("--countries", default="", help="Comma-separated ISO alpha-2 country codes")
@@ -79,12 +79,14 @@ def run_collection(args: argparse.Namespace) -> int:
         "chatgpt": copy.deepcopy(existing["products"]["chatgpt"]),
         "google_ultra": copy.deepcopy(existing["products"]["google_ultra"]),
     }
-    if isinstance(existing["products"].get("disney_plus"), dict):
-        products_out["disney_plus"] = copy.deepcopy(existing["products"]["disney_plus"])
+    for dyn_key in ("disney_plus", "netflix"):
+        if isinstance(existing["products"].get(dyn_key), dict):
+            products_out[dyn_key] = copy.deepcopy(existing["products"][dyn_key])
 
     do_chatgpt = args.product in {"all", "chatgpt"}
     do_google = args.product in {"all", "google_ultra"}
     do_disney = args.product in {"all", "disney_plus"}
+    do_netflix = args.product in {"all", "netflix"}
     do_apple = args.scope in {"apple", "all"}
     do_web = args.scope in {"web", "all"}
 
@@ -205,6 +207,33 @@ def run_collection(args: argparse.Namespace) -> int:
             emit=emit,
         )
 
+    # Netflix official Help Center direct web collection (zero residential proxy traffic)
+    if do_netflix:
+        merged_entries: dict[str, dict] = {}
+        for pk in ("chatgpt", "google_ultra", "disney_plus"):
+            prod_doc = products_out.get(pk) or {}
+            for r in prod_doc.get("countries", []):
+                code = str(r.get("code") or "").upper()
+                if not code:
+                    continue
+                if code not in merged_entries:
+                    merged_entries[code] = {
+                        "code": code,
+                        "name": r.get("name") or code,
+                        "nameEn": r.get("nameEn") or r.get("name") or code,
+                        "flag": r.get("flag") or "",
+                    }
+                elif not merged_entries[code].get("nameEn") and r.get("nameEn"):
+                    merged_entries[code]["nameEn"] = r["nameEn"]
+        products_out["netflix"] = netflix_web.collect_all(
+            country_entries=list(merged_entries.values()),
+            existing=products_out.get("netflix"),
+            target_countries=target_filter or None,
+            mode=args.mode,
+            workers=max(1, min(8, args.workers)),
+            emit=emit,
+        )
+
     ledger = load_ledger(LEDGER_PATH)
     overrides = load_overrides(OVERRIDES_PATH)
     update_ledger_for = set()
@@ -223,10 +252,12 @@ def run_collection(args: argparse.Namespace) -> int:
     save_ledger(LEDGER_PATH, ledger)
     save_published(snapshot, PUBLISHED_PATH)
     disney_summary = (snapshot["products"].get("disney_plus") or {}).get("summary") or {}
+    netflix_summary = (snapshot["products"].get("netflix") or {}).get("summary") or {}
     emit(
         f"发布完成：ChatGPT 有效 {snapshot['products']['chatgpt']['summary']['validRegions']} 区，"
         f"Google Ultra 有效 {snapshot['products']['google_ultra']['summary']['validRegions']} 区，"
-        f"Disney+ 有效 {disney_summary.get('validRegions', 0)} 区（{disney_summary.get('totalPlans', 0)} 个月付套餐）"
+        f"Disney+ 有效 {disney_summary.get('validRegions', 0)} 区（{disney_summary.get('totalPlans', 0)} 个月付套餐），"
+        f"Netflix 有效 {netflix_summary.get('validRegions', 0)} 区（{netflix_summary.get('totalPlans', 0)} 个月付套餐）"
     )
     return 0
 

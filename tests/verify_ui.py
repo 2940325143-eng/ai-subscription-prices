@@ -235,6 +235,48 @@ def main() -> int:
                     page.locator("#closeDetailsBtn").click()
                     page.locator("#searchInput").fill("")
 
+                # Switch to Netflix tab and verify dynamic tiers + hidden min cards + global ascending filter
+                page.locator("#tabNetflix").click()
+                page.wait_for_selector("#tableHead th.disney-tier-head")
+                overflow_nf = page.evaluate("document.documentElement.scrollWidth > window.innerWidth")
+                assert not overflow_nf, f"Netflix by_region viewport {vp} horizontal overflow detected"
+
+                assert not page.locator("#minimumSection").is_visible(), f"#minimumSection must be hidden on Netflix at {vp}"
+                assert not page.locator("#appleUpdatedItem").is_visible(), f"#appleUpdatedItem must be hidden on Netflix at {vp}"
+                assert not page.locator("#verifiedOnlyLabel").is_visible(), f"#verifiedOnlyLabel must be hidden on Netflix at {vp}"
+                assert not page.locator("#suspectOnlyLabel").is_visible(), f"#suspectOnlyLabel must be hidden on Netflix at {vp}"
+
+                nf_headers = page.locator("#tableHead th.disney-tier-head").all_inner_texts()
+                assert nf_headers == ["档位 1", "档位 2", "档位 3", "档位 4"], f"Unexpected Netflix headers at {vp}: {nf_headers}"
+
+                # Verify PK has 4 ascending tiers (Mobile -> Basic -> Standard -> Premium)
+                page.locator("#searchInput").fill("巴基斯坦")
+                pk_euros = page.eval_on_selector_all(
+                    "#tableBody tr:first-child td.disney-plan-cell .eur-price",
+                    "els => els.map(e => parseFloat((e.textContent.match(/€([0-9.]+)/) || [])[1]))",
+                )
+                assert len(pk_euros) == 4 and pk_euros == sorted(pk_euros), f"PK Netflix tiers invalid at {vp}: {pk_euros}"
+                page.locator("#searchInput").fill("")
+
+                # Switch to Netflix global ascending filter view
+                page.get_by_role("button", name="全部套餐升序（低→高）").click()
+                page.wait_for_selector("table.disney-flat tbody tr.disney-flat-row")
+                overflow_nf_flat = page.evaluate("document.documentElement.scrollWidth > window.innerWidth")
+                assert not overflow_nf_flat, f"Netflix all_asc viewport {vp} horizontal overflow detected"
+                nf_flat_count = page.locator("tbody tr.disney-flat-row").count()
+                assert nf_flat_count >= 680, f"Expected >= 680 Netflix monthly plans in global ascending view, got {nf_flat_count}"
+                nf_top20 = page.eval_on_selector_all(
+                    "tbody tr.disney-flat-row td:last-child",
+                    "els => els.slice(0, 20).map(e => parseFloat((e.textContent.match(/€([0-9.]+)/) || [])[1]))",
+                )
+                assert len(nf_top20) == 20 and nf_top20 == sorted(nf_top20), f"Netflix global ascending list not sorted at {vp}: {nf_top20}"
+
+                if vp["width"] == 1440:
+                    page.locator("tbody tr.disney-flat-row").first.click()
+                    nf_detail = page.locator("#detailBody").inner_text()
+                    assert "help.netflix.com" in nf_detail, "Netflix detail modal missing official help.netflix.com link"
+                    page.locator("#closeDetailsBtn").click()
+
                 page.close()
             browser.close()
     finally:
@@ -245,7 +287,7 @@ def main() -> int:
     unexpected_console = [m for m in console_errors if "401" not in m]
     assert not unexpected_console, f"Unexpected console errors: {unexpected_console}"
     assert not page_errors, f"Uncaught page errors: {page_errors}"
-    print("PLAYWRIGHT QA PASSED: 1440px, 903px, 390px viewports, ChatGPT 7-tier, Google Ultra 2-tier, Disney+ 101-region dynamic tiers & global ascending view.")
+    print("PLAYWRIGHT QA PASSED: 1440px, 903px, 390px viewports, ChatGPT, Google Ultra, Disney+ & Netflix.")
     return 0
 
 

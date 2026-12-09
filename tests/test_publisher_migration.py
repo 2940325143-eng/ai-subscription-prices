@@ -64,6 +64,19 @@ class PublisherAndMigrationTests(unittest.TestCase):
             amounts = [p["amount"] for p in row["plans"]]
             self.assertEqual(amounts, sorted(amounts), f"Disney+ {row['code']} not sorted ascending")
 
+        # Netflix snapshot integrity
+        nf = pub["products"]["netflix"]
+        self.assertEqual(len(nf["countries"]), 212)
+        self.assertEqual(nf["summary"]["errorRegions"], 0)
+        self.assertGreaterEqual(nf["summary"]["validRegions"], 205)
+        self.assertGreaterEqual(nf["summary"]["totalPlans"], 680)
+        for row in nf["countries"]:
+            if row.get("excluded"):
+                continue
+            self.assertGreaterEqual(len(row["plans"]), 3, f"Netflix {row['code']} has fewer than 3 plans")
+            amounts = [p["amount"] for p in row["plans"]]
+            self.assertEqual(amounts, sorted(amounts), f"Netflix {row['code']} not sorted ascending")
+
     def test_manual_override_clears_tr_suspect_and_retains_raw_observed(self):
         pub = json.loads(PUBLISHED_PATH.read_text(encoding="utf-8"))
         products = copy.deepcopy(pub["products"])

@@ -373,9 +373,9 @@ def _finalize_product(
     return counts
 
 
-def _finalize_disney_plus(disney_prod: dict[str, Any], fx: dict[str, Any]) -> dict[str, Any]:
+def _finalize_dynamic_plans(prod: dict[str, Any], fx: dict[str, Any]) -> dict[str, Any]:
     rates = (fx or {}).get("rates") or {}
-    rows = disney_prod.get("countries") or []
+    rows = prod.get("countries") or []
     counts = {
         "candidateCount": len(rows),
         "displayedCount": 0,
@@ -411,15 +411,18 @@ def _finalize_disney_plus(disney_prod: dict[str, Any], fx: dict[str, Any]) -> di
             counts["excludedCount"] += 1
         else:
             counts["displayedCount"] += 1
-        if plans:
-            row["status"] = "ok"
-            counts["validRegions"] += 1
-            counts["totalPlans"] += len(plans)
-            if len(plans) > counts["maxPlansPerRegion"]:
-                counts["maxPlansPerRegion"] = len(plans)
-        elif row.get("status") == "error":
-            counts["errorRegions"] += 1
+            if plans:
+                row["status"] = "ok"
+                counts["validRegions"] += 1
+                counts["totalPlans"] += len(plans)
+                if len(plans) > counts["maxPlansPerRegion"]:
+                    counts["maxPlansPerRegion"] = len(plans)
+            elif row.get("status") == "error":
+                counts["errorRegions"] += 1
     return counts
+
+
+_finalize_disney_plus = _finalize_dynamic_plans
 
 
 def build_published_snapshot(
@@ -477,11 +480,12 @@ def build_published_snapshot(
         "chatgpt": chatgpt_prod,
         "google_ultra": google_prod,
     }
-    if isinstance(raw_products.get("disney_plus"), dict):
-        disney_prod = copy.deepcopy(raw_products["disney_plus"])
-        disney_prod["summary"] = _finalize_disney_plus(disney_prod, fx)
-        disney_prod["updatedAt"] = now_at
-        products_payload["disney_plus"] = disney_prod
+    for dyn_key in ("disney_plus", "netflix"):
+        if isinstance(raw_products.get(dyn_key), dict):
+            dyn_prod = copy.deepcopy(raw_products[dyn_key])
+            dyn_prod["summary"] = _finalize_dynamic_plans(dyn_prod, fx)
+            dyn_prod["updatedAt"] = now_at
+            products_payload[dyn_key] = dyn_prod
 
     # Trim fx payload slightly if needed while keeping all rates
     fx_clean = {
@@ -494,7 +498,7 @@ def build_published_snapshot(
     return {
         "schemaVersion": 2,
         "updatedAt": now_at,
-        "patrolSchedule": "每天北京时间 05:05 自动直连巡检 Apple 与 Disney+（零住宅代理流量）",
+        "patrolSchedule": "每天北京时间 05:05 自动直连巡检 Apple、Disney+ 与 Netflix（零住宅代理流量）",
         "fx": fx_clean,
         "products": products_payload,
     }

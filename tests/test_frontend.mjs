@@ -216,7 +216,8 @@ test('formatProductFreshness uses webUpdatedAt and appleUpdatedAt instead of sna
   assert.equal(freshness.fx.text, '2026-11-20');
 });
 
-test('productFromHash resolves chatgpt, google_ultra, and disney_plus', () => {
+test('productFromHash resolves chatgpt, google_ultra, disney_plus, and netflix', () => {
+  assert.equal(productFromHash('#netflix'), 'netflix');
   assert.equal(productFromHash('#disney-plus'), 'disney_plus');
   assert.equal(productFromHash('#disney'), 'disney_plus');
   assert.equal(productFromHash('#google-ultra'), 'google_ultra');

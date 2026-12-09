@@ -432,8 +432,8 @@ export async function handleApiRequest(request, env = {}, deps = {}) {
     const mode = String(body.mode || 'full');
     const rawCountries = String(body.countries || '').trim().toUpperCase();
 
-    if (!['all', 'chatgpt', 'google_ultra', 'disney_plus'].includes(product)) {
-      return jsonResponse({ ok: false, error: 'product 参数必须是 all、chatgpt、google_ultra 或 disney_plus' }, 400);
+    if (!['all', 'chatgpt', 'google_ultra', 'disney_plus', 'netflix'].includes(product)) {
+      return jsonResponse({ ok: false, error: 'product 参数必须是 all、chatgpt、google_ultra、disney_plus 或 netflix' }, 400);
     }
     if (!['apple', 'web', 'all'].includes(scope)) {
       return jsonResponse({ ok: false, error: 'scope 参数必须是 apple、web 或 all' }, 400);

@@ -142,6 +142,19 @@ test('authenticated refresh dispatches GitHub Actions workflow and validates inp
   assert.equal(disneyRes.status, 202);
   const disneyBody = JSON.parse(dispatchedCalls[1].init.body);
   assert.deepEqual(disneyBody.inputs, { product: 'disney_plus', scope: 'web', mode: 'full', countries: '' });
+
+  const netflixRes = await handleApiRequest(
+    new Request('https://example.com/api/admin/refresh', {
+      method: 'POST',
+      headers: { cookie, 'content-type': 'application/json' },
+      body: JSON.stringify({ product: 'netflix', scope: 'web', mode: 'full', countries: '' }),
+    }),
+    ENV,
+    { fetch: mockFetch },
+  );
+  assert.equal(netflixRes.status, 202);
+  const netflixBody = JSON.parse(dispatchedCalls[2].init.body);
+  assert.deepEqual(netflixBody.inputs, { product: 'netflix', scope: 'web', mode: 'full', countries: '' });
 });
 
 test('admin status returns GitHub secret presence metadata only and never leaks values', async () => {

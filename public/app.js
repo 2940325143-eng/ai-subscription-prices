@@ -1,4 +1,4 @@
-/* Unified ChatGPT (7-tier), Google AI Ultra (2-tier) & Disney+ (global monthly) cloud price explorer */
+/* Unified ChatGPT (7-tier), Google AI Ultra (2-tier), Disney+ & Netflix cloud price explorer */
 
 export const PRODUCT_CONFIG = Object.freeze({
   chatgpt: Object.freeze({
@@ -48,6 +48,21 @@ export const PRODUCT_CONFIG = Object.freeze({
     title: 'Disney+',
     eyebrow: 'OFFICIAL DISNEYPLUS.COM · MONTHLY ONLY',
     description: '直连 disneyplus.com 官方定价帮助接口采集全球 101 个官方国家/地区含 Disney+ 月付套餐（含独立套餐与含 Disney+ 捆绑包），展示本地月付金额并按各区价格由低到高排列，支持全部套餐欧元升序筛选。',
+    footnote: '点击任意套餐查看官方说明、原始月付文本与已排除项（如 Extra Member、独立附加包、停售旧套餐与非 Disney+ 套餐）。所有价格直接采集自 disneyplus.com 官方定价帮助接口，零住宅代理消耗，每日 05:05 自动同步。',
+    note: '',
+    plans: Object.freeze([]),
+    filters: Object.freeze([
+      { key: 'by_region', label: '按地区分档（由低到高）' },
+      { key: 'all_asc', label: '全部套餐升序（低→高）' },
+    ]),
+  }),
+  netflix: Object.freeze({
+    key: 'netflix',
+    mode: 'dynamic_plans',
+    title: 'Netflix',
+    eyebrow: 'OFFICIAL NETFLIX.COM · MONTHLY ONLY',
+    description: '直连 help.netflix.com 官方定价页采集全球 208 个有效国家/地区月付套餐（自动隔离 Extra Member 额外成员费与停售旧档），展示本地月付金额并按各区价格由低到高排列，支持全部套餐欧元升序筛选。',
+    footnote: '点击任意套餐查看官方权益说明、原始月付文本与已排除项（如 Extra Member 额外成员费、已停售 Basic 档）。所有价格直接采集自 help.netflix.com 官方定价页，零住宅代理消耗，每日 05:05 自动同步。',
     note: '',
     plans: Object.freeze([]),
     filters: Object.freeze([
@@ -89,6 +104,7 @@ export function safeSourceUrl(value) {
 
 export function productFromHash(hash = typeof location !== 'undefined' ? location.hash : '') {
   const h = String(hash || '').toLowerCase();
+  if (h.includes('netflix')) return 'netflix';
   if (h.includes('disney')) return 'disney_plus';
   if (h.includes('google') || h.includes('ultra')) return 'google_ultra';
   return 'chatgpt';
@@ -347,7 +363,10 @@ const ZERO_DECIMAL_CURRENCIES = new Set([
   'PYG', 'RWF', 'UGX', 'VND', 'VUV', 'XAF', 'XOF', 'XPF',
 ]);
 const THREE_DECIMAL_CURRENCIES = new Set(['BHD', 'IQD', 'JOD', 'KWD', 'LYD', 'OMR', 'TND']);
-const INTEGER_FRIENDLY_CURRENCIES = new Set(['IDR', 'COP', 'HUF', 'IQD']);
+const INTEGER_FRIENDLY_CURRENCIES = new Set([
+  'ARS', 'COP', 'CZK', 'DKK', 'EGP', 'HKD', 'HUF', 'IDR', 'INR',
+  'IQD', 'KES', 'NGN', 'NOK', 'PHP', 'PKR', 'SEK', 'THB', 'TWD', 'ZAR',
+]);
 
 export function formatMoney(amount, currency) {
   if (typeof amount !== 'number' || !Number.isFinite(amount)) return '—';
@@ -442,8 +461,6 @@ function visibleColumns() {
 
 const DEFAULT_FOOTNOTE =
   '点击任意价格格查看原始来源、候选明细与 90 天历史新价轨迹。同币种下若 App Store 公开价低于官网 65%，自动标黄为「疑似旧续订价」并移出最低价看板；公开页面未露出时由每日 05:05 直连巡检账本保留近 90 天最高有效新价。';
-const DISNEY_FOOTNOTE =
-  '点击任意套餐查看官方说明、原始月付文本与已排除项（如 Extra Member、独立附加包、停售旧套餐与非 Disney+ 套餐）。所有价格直接采集自 disneyplus.com 官方定价帮助接口，零住宅代理消耗，每日 05:05 自动同步。';
 
 function renderHeaderAndStats(prod) {
   const cfg = PRODUCT_CONFIG[state.activeProduct];
@@ -481,13 +498,13 @@ function renderHeaderAndStats(prod) {
   const searchInput = document.getElementById('searchInput');
   if (searchInput) searchInput.placeholder = isDynamic ? '搜索国家 / 代码 / 套餐' : '搜索国家 / 代码';
   const footnoteEl = document.getElementById('tableFootnote');
-  if (footnoteEl) footnoteEl.textContent = isDynamic ? DISNEY_FOOTNOTE : DEFAULT_FOOTNOTE;
+  if (footnoteEl) footnoteEl.textContent = cfg.footnote || DEFAULT_FOOTNOTE;
   const tableTitleEl = document.getElementById('tableTitle');
   if (tableTitleEl) {
     tableTitleEl.textContent = isDynamic
       ? state.tierFilter === 'all_asc'
-        ? 'Disney+ 全部月付套餐升序'
-        : 'Disney+ 各地区月付分档（由低到高）'
+        ? `${cfg.title} 全部月付套餐升序`
+        : `${cfg.title} 各地区月付分档（由低到高）`
       : '各地区订阅月价';
   }
 
@@ -841,6 +858,7 @@ function renderTable(prod, cols) {
 }
 
 function renderDisneyTable(prod) {
+  const cfg = PRODUCT_CONFIG[state.activeProduct];
   const thead = document.getElementById('tableHead');
   const tbody = document.getElementById('tableBody');
   const table = document.getElementById('priceTable');
@@ -858,7 +876,7 @@ function renderDisneyTable(prod) {
 
   if (excludedPanel) {
     excludedPanel.hidden = excluded.length === 0;
-    document.getElementById('excludedSummary').textContent = `暂未收录月付套餐的地区（${excluded.length}）`;
+    document.getElementById('excludedSummary').textContent = `${cfg.title} 官方暂不支持的地区（${excluded.length}）`;
     document.getElementById('excludedList').textContent = excluded.length
       ? excluded.map((r) => `${r.flag || ''} ${r.name} (${r.code})`).join('、')
       : '全部官方地区均已收录月付套餐。';
@@ -880,7 +898,7 @@ function renderDisneyTable(prod) {
     if (jumpsHost) jumpsHost.innerHTML = '';
 
     if (!items.length) {
-      tbody.innerHTML = `<tr class="empty-table"><td colspan="5">没有匹配当前搜索条件的 Disney+ 月付套餐。</td></tr>`;
+      tbody.innerHTML = `<tr class="empty-table"><td colspan="5">没有匹配当前搜索条件的 ${escapeHTML(cfg.title)} 月付套餐。</td></tr>`;
     } else {
       tbody.innerHTML = items.map((it, idx) => `
         <tr class="disney-flat-row" data-country="${escapeHTML(it.country.code)}" data-plan-idx="${it.tierIndex}">
@@ -899,7 +917,7 @@ function renderDisneyTable(prod) {
     }
 
     document.getElementById('tableStats').textContent =
-      `共 ${items.length} 个含 Disney+ 月付套餐（覆盖 ${regionSet.size} / ${allRows.length} 个地区 · 全部套餐按欧元升序）`;
+      `共 ${items.length} 个 ${cfg.title} 月付套餐（覆盖 ${regionSet.size} / ${allRows.length} 个地区 · 全部套餐按欧元升序）`;
 
     tbody.querySelectorAll('.disney-flat-row').forEach((tr) => {
       tr.addEventListener('click', () => {
@@ -927,7 +945,7 @@ function renderDisneyTable(prod) {
   const sortedRows = sortDisneyCountriesByTier(filtered, tierIndex, state.fx);
   const filteredPlansCount = sortedRows.reduce((acc, r) => acc + (r.plans || []).length, 0);
 
-  table.className = 'disney-matrix';
+  table.className = maxTiers <= 6 ? 'disney-matrix compact-dynamic' : 'disney-matrix';
   thead.innerHTML = `
     <tr class="disney-head">
       <th scope="col" class="rank-head">#</th>
@@ -1002,7 +1020,7 @@ function renderDisneyTable(prod) {
   }
 
   document.getElementById('tableStats').textContent =
-    `显示 ${sortedRows.length} / ${allRows.length} 个地区（共 ${filteredPlansCount} 个含 Disney+ 月付套餐 · 各区按价格由低到高排列` +
+    `显示 ${sortedRows.length} / ${allRows.length} 个地区（共 ${filteredPlansCount} 个 ${cfg.title} 月付套餐 · 各区按价格由低到高排列` +
     `${tierIndex !== null ? ` · 已按「档位 ${tierIndex + 1}」欧元升序` : ' · 按地区代码排序'}）`;
 
   tbody.querySelectorAll('.disney-plan-btn').forEach((btn) => {
@@ -1025,6 +1043,7 @@ const EXCLUDED_REASON_LABELS = {
 };
 
 function openDisneyDetailDialog(countryCode, planIndex) {
+  const cfg = PRODUCT_CONFIG[state.activeProduct];
   const prod = activeProductRaw();
   const row = (prod?.countries || []).find((r) => r.code === countryCode);
   const plan = row?.plans?.[planIndex];
@@ -1036,10 +1055,10 @@ function openDisneyDetailDialog(countryCode, planIndex) {
     : '—';
 
   document.getElementById('detailTitle').textContent =
-    `${row.flag || ''} ${row.name} (${row.code}) · 档位 ${planIndex + 1} · Disney+ 官网`;
+    `${row.flag || ''} ${row.name} (${row.code}) · 档位 ${planIndex + 1} · ${cfg.title} 官网`;
 
   const otherPlansHtml = (row.plans || []).length
-    ? `<div class="evidence-section"><h3>该地区全部含 Disney+ 月付档位（由低到高共 ${row.plans.length} 档）</h3><ul class="candidate-list">${row.plans.map((p, i) => {
+    ? `<div class="evidence-section"><h3>该地区全部 ${escapeHTML(cfg.title)} 月付档位（由低到高共 ${row.plans.length} 档）</h3><ul class="candidate-list">${row.plans.map((p, i) => {
       const pEur = disneyPlanEuroAmount(p, state.fx);
       const marker = i === planIndex ? ' [当前查看]' : '';
       const bTag = p.isBundle ? ' [捆绑]' : '';
@@ -1048,12 +1067,12 @@ function openDisneyDetailDialog(countryCode, planIndex) {
     : '';
 
   const excludedHtml = Array.isArray(row.excludedPlans) && row.excludedPlans.length
-    ? `<div class="evidence-section"><h3>该地区已自动排除的非月付 / 非 Disney+ 项（${row.excludedPlans.length}）</h3><ul class="candidate-list">${row.excludedPlans.map((ex) => `<li><strong>${escapeHTML(ex.name)}</strong> · ${escapeHTML(EXCLUDED_REASON_LABELS[ex.reason] || ex.reason)}</li>`).join('')}</ul></div>`
+    ? `<div class="evidence-section"><h3>该地区已自动排除项（${row.excludedPlans.length}）</h3><ul class="candidate-list">${row.excludedPlans.map((ex) => `<li><strong>${escapeHTML(ex.name)}</strong> · ${escapeHTML(EXCLUDED_REASON_LABELS[ex.reason] || ex.reason)}</li>`).join('')}</ul></div>`
     : '';
 
   document.getElementById('detailBody').innerHTML = `
     <div class="detail-price">${escapeHTML(formatDisneyMoney(plan.amount, plan.currency))}</div>
-    <div class="detail-eur">${escapeHTML(formatEuro(eur))} · ${escapeHTML(plan.name)}${plan.isBundle ? '（含 Disney+ 捆绑包）' : ''}</div>
+    <div class="detail-eur">${escapeHTML(formatEuro(eur))} · ${escapeHTML(plan.name)}${plan.isBundle ? '（含捆绑包）' : ''}</div>
     ${plan.features ? `<div class="detail-reason">${escapeHTML(plan.features)}</div>` : ''}
     <dl class="detail-grid">
       <dt>官方套餐名</dt><dd>${escapeHTML(plan.name)}</dd>
@@ -1305,10 +1324,11 @@ function renderAdminBody() {
       <form id="dispatchRefreshForm" class="form-grid">
         <label class="form-field">产品
           <select name="product">
-            <option value="all">全部（ChatGPT + Google AI Ultra + Disney+）</option>
+            <option value="all">全部（ChatGPT + Google AI Ultra + Disney+ + Netflix）</option>
             <option value="chatgpt">仅 ChatGPT（7 档）</option>
             <option value="google_ultra">仅 Google AI Ultra（2 档）</option>
             <option value="disney_plus">仅 Disney+（官网直连，零代理）</option>
+            <option value="netflix">仅 Netflix（官网直连，零代理）</option>
           </select>
         </label>
         <label class="form-field">渠道范围
@@ -1334,7 +1354,7 @@ function renderAdminBody() {
     </div>
 
     <div class="admin-section">
-      <h3>3. 最近云端任务（含每日 05:05 Apple 与 Disney+ 巡检）</h3>
+      <h3>3. 最近云端任务（含每日 05:05 Apple、Disney+ 与 Netflix 巡检）</h3>
       ${runs.length ? `<ul class="candidate-list">${runs.map((r) => `<li><strong>${escapeHTML(r.name)}</strong> · ${escapeHTML(r.status)} ${r.conclusion ? `(${escapeHTML(r.conclusion)})` : ''} · ${escapeHTML(formatTime(r.updatedAt))} <a href="${escapeHTML(r.htmlUrl)}" target="_blank" rel="noreferrer">日志 ↗</a></li>`).join('')}</ul>` : '<p class="subtle">暂无最近运行记录。</p>'}
     </div>
 
@@ -1476,7 +1496,14 @@ async function boot() {
       }
       const scrollBox = document.getElementById('priceTableScroll');
       if (scrollBox) scrollBox.scrollLeft = 0;
-      const nextHash = next === 'disney_plus' ? '#disney-plus' : next === 'google_ultra' ? '#google-ultra' : '#chatgpt';
+      const nextHash =
+        next === 'netflix'
+          ? '#netflix'
+          : next === 'disney_plus'
+          ? '#disney-plus'
+          : next === 'google_ultra'
+          ? '#google-ultra'
+          : '#chatgpt';
       history.replaceState(null, '', nextHash);
       renderAll();
     });
