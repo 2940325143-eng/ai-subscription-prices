@@ -7,7 +7,7 @@ import copy
 import sys
 import threading
 
-from collector import chatgpt_apple, chatgpt_web, google_apple, google_web
+from collector import chatgpt_apple, chatgpt_web, disney_web, google_apple, google_web
 from collector.common import (
     DATA_DIR,
     fetch_bank_of_italy_fx,
@@ -29,8 +29,8 @@ from collector.publisher import (
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description="Collect ChatGPT & Google AI Ultra global monthly prices.")
-    parser.add_argument("--product", choices=("all", "chatgpt", "google_ultra"), default="all")
+    parser = argparse.ArgumentParser(description="Collect ChatGPT, Google AI Ultra & Disney+ global monthly prices.")
+    parser.add_argument("--product", choices=("all", "chatgpt", "google_ultra", "disney_plus"), default="all")
     parser.add_argument("--scope", choices=("apple", "web", "all"), default="apple")
     parser.add_argument("--mode", choices=("full", "retry"), default="full")
     parser.add_argument("--countries", default="", help="Comma-separated ISO alpha-2 country codes")
@@ -56,7 +56,8 @@ def run_collection(args: argparse.Namespace) -> int:
 
     secrets_tuple: tuple[str, ...] = ()
     proxy_cfg = None
-    if args.scope in {"web", "all"}:
+    needs_proxy = args.scope in {"web", "all"} and args.product in {"all", "chatgpt", "google_ultra"}
+    if needs_proxy:
         proxy_cfg = proxy_config_from_env()
         if not proxy_cfg:
             raise SystemExit("Missing IPROYAL_PROXY_USER / IPROYAL_PROXY_PASS / IPROYAL_PROXY_ENDPOINT for web refresh.")
@@ -78,9 +79,12 @@ def run_collection(args: argparse.Namespace) -> int:
         "chatgpt": copy.deepcopy(existing["products"]["chatgpt"]),
         "google_ultra": copy.deepcopy(existing["products"]["google_ultra"]),
     }
+    if isinstance(existing["products"].get("disney_plus"), dict):
+        products_out["disney_plus"] = copy.deepcopy(existing["products"]["disney_plus"])
 
     do_chatgpt = args.product in {"all", "chatgpt"}
     do_google = args.product in {"all", "google_ultra"}
+    do_disney = args.product in {"all", "disney_plus"}
     do_apple = args.scope in {"apple", "all"}
     do_web = args.scope in {"web", "all"}
 
@@ -185,6 +189,22 @@ def run_collection(args: argparse.Namespace) -> int:
             list(pool.map(run_cg_apple, targets))
         products_out["chatgpt"]["appleUpdatedAt"] = now_iso()
 
+    # Disney+ official Help Center direct web collection (zero residential proxy traffic)
+    if do_disney:
+        name_map: dict[str, tuple[str, str]] = {}
+        for pk in ("chatgpt", "google_ultra"):
+            for r in products_out[pk].get("countries", []):
+                if r.get("code") and r.get("name"):
+                    name_map[r["code"]] = (r["name"], r.get("flag") or "")
+        products_out["disney_plus"] = disney_web.collect_all(
+            existing=products_out.get("disney_plus"),
+            name_map=name_map,
+            target_countries=target_filter or None,
+            mode=args.mode,
+            workers=max(1, min(6, args.workers)),
+            emit=emit,
+        )
+
     ledger = load_ledger(LEDGER_PATH)
     overrides = load_overrides(OVERRIDES_PATH)
     update_ledger_for = set()
@@ -202,9 +222,11 @@ def run_collection(args: argparse.Namespace) -> int:
     )
     save_ledger(LEDGER_PATH, ledger)
     save_published(snapshot, PUBLISHED_PATH)
+    disney_summary = (snapshot["products"].get("disney_plus") or {}).get("summary") or {}
     emit(
         f"发布完成：ChatGPT 有效 {snapshot['products']['chatgpt']['summary']['validRegions']} 区，"
-        f"Google Ultra 有效 {snapshot['products']['google_ultra']['summary']['validRegions']} 区"
+        f"Google Ultra 有效 {snapshot['products']['google_ultra']['summary']['validRegions']} 区，"
+        f"Disney+ 有效 {disney_summary.get('validRegions', 0)} 区（{disney_summary.get('totalPlans', 0)} 个月付套餐）"
     )
     return 0
 

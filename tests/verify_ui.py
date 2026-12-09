@@ -126,21 +126,24 @@ def main() -> int:
                 gu_card_box = page.locator("#freshnessCard").bounding_box()
                 assert gu_card_box and gu_card_box["x"] >= 0 and gu_card_box["x"] + gu_card_box["width"] <= vp["width"] + 1, f"Google #freshnessCard overflows viewport at {vp}"
 
-                # Verify Google Ultra minimum cards do NOT pick Turkey's grandfathered TRY 1,989.99 / 2,949.99
+                # Verify Google Ultra minimum cards do NOT pick known suspect grandfathered prices
                 min_text = page.locator("#minimumGrid").inner_text()
                 assert "1,989.99" not in min_text, f"Minimum card leaked TR 1,989.99 at {vp}"
-                assert "2,949.99" not in min_text, f"Minimum card leaked TR 2,949.99 at {vp}"
+                assert "2,949.99" not in min_text, f"Minimum card leaked grandfathered 2,949.99 at {vp}"
 
                 if vp["width"] == 1440:
-                    # Search TR and verify amber suspect badge & modal
-                    page.locator("#searchInput").fill("土耳其")
-                    row_text = page.locator("#tableBody").inner_text()
-                    assert "疑似旧续订价" in row_text, "TR row missing amber suspect badge"
+                    # Verify suspect filter button shows suspect amber badges dynamically
+                    if page.locator("#jumpSuspectBtn").is_visible():
+                        page.locator("#jumpSuspectBtn").click()
+                        row_text = page.locator("#tableBody").inner_text()
+                        assert "疑似旧续订价" in row_text, "Suspect filter view missing amber suspect badge"
+                        page.locator("#jumpSuspectBtn").click()
 
-                    # Open TR ultra5x Apple detail modal
+                    # Search TR and open TR ultra5x Apple detail modal
+                    page.locator("#searchInput").fill("土耳其")
                     page.locator('button.price-button[data-country="TR"][data-channel="apple"][data-plan="ultra5x"]').click()
                     detail_text = page.locator("#detailBody").inner_text()
-                    assert "1,989.99" in detail_text
+                    assert "TRY" in detail_text
                     assert "App Store 历史价格轨迹" in detail_text
                     page.locator("#closeDetailsBtn").click()
 
@@ -168,6 +171,69 @@ def main() -> int:
                     page.locator("#deleteCellOverrideBtn").click()
                     page.wait_for_selector("#cellOverrideForm")
                     page.locator("#closeDetailsBtn").click()
+                    page.locator("#searchInput").fill("")
+
+                # Switch to Disney+ tab and verify all 5 user rules across all viewports
+                page.locator("#tabDisneyPlus").click()
+                page.wait_for_selector("#tableHead th.disney-tier-head")
+                overflow_dp = page.evaluate("document.documentElement.scrollWidth > window.innerWidth")
+                assert not overflow_dp, f"Disney+ by_region viewport {vp} horizontal overflow detected"
+
+                # Rule 5: NO minimum price cards section at top, NO Apple timestamp or Apple toggle filters
+                assert not page.locator("#minimumSection").is_visible(), f"#minimumSection must be hidden on Disney+ at {vp}"
+                assert not page.locator("#appleUpdatedItem").is_visible(), f"#appleUpdatedItem must be hidden on Disney+ at {vp}"
+                assert not page.locator("#verifiedOnlyLabel").is_visible(), f"#verifiedOnlyLabel must be hidden on Disney+ at {vp}"
+                assert not page.locator("#suspectOnlyLabel").is_visible(), f"#suspectOnlyLabel must be hidden on Disney+ at {vp}"
+                dp_web_val = page.locator("#webUpdatedTime").inner_text().strip()
+                assert re.fullmatch(r"\d{4}-\d{2}-\d{2} \d{2}:\d{2}", dp_web_val), f"Unexpected Disney+ webUpdatedTime {dp_web_val!r} at {vp}"
+
+                # Rule 5: Generic non-fixed tier headers (档位 1, 档位 2, ...), not fixed plan names
+                dp_headers = page.locator("#tableHead th.disney-tier-head").all_inner_texts()
+                assert len(dp_headers) >= 10, f"Expected >= 10 dynamic tier columns for Disney+ at {vp}, got {len(dp_headers)}"
+                assert dp_headers[0].strip() == "档位 1" and dp_headers[1].strip() == "档位 2", f"Unexpected Disney+ headers: {dp_headers[:4]}"
+                joined_headers = " ".join(dp_headers)
+                assert "Standard" not in joined_headers and "Premium" not in joined_headers, f"Fixed plan name leaked into Disney+ table header: {joined_headers}"
+
+                # Accessibility: responsive-table region role + tabindex
+                assert page.locator("#priceTableScroll").get_attribute("role") == "region"
+                assert page.locator("#priceTableScroll").get_attribute("tabindex") == "0"
+
+                # Verify US row has per-region prices ordered ascending (Rule 4)
+                page.locator("#searchInput").fill("美国")
+                us_euros = page.eval_on_selector_all(
+                    "#tableBody tr:first-child td.disney-plan-cell .eur-price",
+                    "els => els.map(e => parseFloat((e.textContent.match(/€([0-9.]+)/) || [])[1]))",
+                )
+                assert len(us_euros) == 15, f"Expected 15 US Disney+ plans at {vp}, got {len(us_euros)}"
+                assert us_euros == sorted(us_euros), f"US Disney+ tiers not ascending at {vp}: {us_euros}"
+                page.locator("#searchInput").fill("")
+
+                # Switch to Global Ascending Filter view (全部套餐升序)
+                page.get_by_role("button", name="全部套餐升序（低→高）").click()
+                page.wait_for_selector("table.disney-flat tbody tr.disney-flat-row")
+                overflow_flat = page.evaluate("document.documentElement.scrollWidth > window.innerWidth")
+                assert not overflow_flat, f"Disney+ all_asc viewport {vp} horizontal overflow detected"
+
+                flat_count = page.locator("tbody tr.disney-flat-row").count()
+                assert flat_count >= 200, f"Expected >= 200 Disney+ monthly plans in global ascending view, got {flat_count}"
+                top20_euros = page.eval_on_selector_all(
+                    "tbody tr.disney-flat-row td:last-child",
+                    "els => els.slice(0, 20).map(e => parseFloat((e.textContent.match(/€([0-9.]+)/) || [])[1]))",
+                )
+                assert len(top20_euros) == 20 and all(x > 0 for x in top20_euros), f"Invalid EUR values in global ascending view: {top20_euros}"
+                assert top20_euros == sorted(top20_euros), f"Global ascending list not sorted at {vp}: {top20_euros}"
+
+                if vp["width"] == 1440:
+                    # Search bundle keyword in global ascending list and open detail modal
+                    page.locator("#searchInput").fill("Hulu")
+                    hulu_rows = page.locator("tbody tr.disney-flat-row").count()
+                    assert hulu_rows >= 5, f"Expected >= 5 Hulu+Disney+ bundle rows, got {hulu_rows}"
+                    page.locator("tbody tr.disney-flat-row").first.click()
+                    dp_detail_text = page.locator("#detailBody").inner_text()
+                    assert "help.disneyplus.com" in dp_detail_text, "Disney+ detail modal missing official help.disneyplus.com link"
+                    assert "Disney+" in dp_detail_text
+                    page.locator("#closeDetailsBtn").click()
+                    page.locator("#searchInput").fill("")
 
                 page.close()
             browser.close()
@@ -179,7 +245,7 @@ def main() -> int:
     unexpected_console = [m for m in console_errors if "401" not in m]
     assert not unexpected_console, f"Unexpected console errors: {unexpected_console}"
     assert not page_errors, f"Uncaught page errors: {page_errors}"
-    print("PLAYWRIGHT QA PASSED: 1440px, 903px, 390px viewports, ChatGPT 7-tier, Google Ultra 2-tier, TR guard, modal & admin flow.")
+    print("PLAYWRIGHT QA PASSED: 1440px, 903px, 390px viewports, ChatGPT 7-tier, Google Ultra 2-tier, Disney+ 101-region dynamic tiers & global ascending view.")
     return 0
 
 

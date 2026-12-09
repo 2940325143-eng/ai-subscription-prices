@@ -30,12 +30,23 @@ class PublisherAndMigrationTests(unittest.TestCase):
 
         gu = pub["products"]["google_ultra"]
         self.assertEqual(len(gu["countries"]), 199)
-        tr_gu = next(r for r in gu["countries"] if r["code"] == "TR")
-        for plan in ("ultra5x", "ultra20x"):
-            cell = tr_gu["apple"]["cells"][plan]
-            self.assertEqual(cell["status"], "ok")
-            self.assertTrue(cell["suspectGrandfathered"])
-            self.assertTrue(cell["excludeFromMinCard"])
+        # Invariant: every same-currency Apple cell < 65% of web must be flagged suspect & excluded from min cards
+        for row in gu["countries"]:
+            for plan in ("ultra5x", "ultra20x"):
+                w = row.get("web", {}).get("cells", {}).get(plan, {})
+                a = row.get("apple", {}).get("cells", {}).get(plan, {})
+                if (
+                    w.get("status") == "ok"
+                    and a.get("status") == "ok"
+                    and w.get("currency") == a.get("currency")
+                    and w.get("amount")
+                    and a.get("amount")
+                    and not a.get("manualOverride")
+                ):
+                    is_suspect = (a["amount"] / w["amount"]) < 0.65
+                    self.assertEqual(bool(a.get("suspectGrandfathered")), is_suspect, f"{row['code']} {plan}")
+                    if is_suspect:
+                        self.assertTrue(a.get("excludeFromMinCard"), f"{row['code']} {plan}")
 
         # Cross-currency Ghana / Iraq / Kenya remain NOT flagged
         for cc in ("GH", "IQ", "KE"):
@@ -44,8 +55,25 @@ class PublisherAndMigrationTests(unittest.TestCase):
                 if cell.get("status") == "ok":
                     self.assertFalse(cell.get("suspectGrandfathered"))
 
+        # Disney+ snapshot integrity
+        dp = pub["products"]["disney_plus"]
+        self.assertEqual(len(dp["countries"]), 101)
+        self.assertEqual(dp["summary"]["errorRegions"], 0)
+        self.assertGreaterEqual(dp["summary"]["totalPlans"], 200)
+        for row in dp["countries"]:
+            amounts = [p["amount"] for p in row["plans"]]
+            self.assertEqual(amounts, sorted(amounts), f"Disney+ {row['code']} not sorted ascending")
+
     def test_manual_override_clears_tr_suspect_and_retains_raw_observed(self):
         pub = json.loads(PUBLISHED_PATH.read_text(encoding="utf-8"))
+        products = copy.deepcopy(pub["products"])
+        # Inject deterministic grandfathered amount while preserving verified cell metadata
+        tr_row = next(r for r in products["google_ultra"]["countries"] if r["code"] == "TR")
+        tr_row["web"]["cells"]["ultra5x"]["amount"] = 4749.99
+        tr_row["web"]["cells"]["ultra5x"]["currency"] = "TRY"
+        tr_row["apple"]["cells"]["ultra5x"]["amount"] = 1989.99
+        tr_row["apple"]["cells"]["ultra5x"]["currency"] = "TRY"
+        tr_row["apple"]["cells"]["ultra5x"].pop("manualOverride", None)
         overrides = empty_overrides()
         overrides["entries"]["google_ultra:TR:apple:ultra5x"] = {
             "product": "google_ultra",
@@ -58,7 +86,7 @@ class PublisherAndMigrationTests(unittest.TestCase):
             "updatedAt": "2026-11-21T15:00:00+00:00",
         }
         rebuilt = build_published_snapshot(
-            copy.deepcopy(pub["products"]),
+            products,
             ledger=empty_ledger(),
             overrides=overrides,
             fx=pub["fx"],

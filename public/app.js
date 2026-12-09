@@ -1,9 +1,11 @@
-/* Unified ChatGPT (7-tier) & Google AI Ultra (2-tier) cloud price explorer */
+/* Unified ChatGPT (7-tier), Google AI Ultra (2-tier) & Disney+ (global monthly) cloud price explorer */
 
 export const PRODUCT_CONFIG = Object.freeze({
   chatgpt: Object.freeze({
     key: 'chatgpt',
+    mode: 'fixed_channels',
     title: 'ChatGPT',
+    eyebrow: 'OFFICIAL WEB + APP STORE · MONTHLY ONLY',
     description: '个人 5 档（GO / Plus / Pro 100 / Pro 200 / Pro 500）与团队 2 档（Business Standard / Premium）。官网优先采用不含税直出月付，官方仅提供含税价时标注「含税」直接入表并参与排名；App Store 自动隔离年付并按新开用户取最高月价。',
     note: 'ChatGPT 官网优先取 tax="exclusive" 不含税直出月付字段；若某国某档官方仅返回 tax="inclusive"，则贴「含税」标签入表参与排名（绝不推算扣税）。同币种 App Store 低于官网 65% 将标疑移出看板。',
     plans: Object.freeze([
@@ -25,7 +27,9 @@ export const PRODUCT_CONFIG = Object.freeze({
   }),
   google_ultra: Object.freeze({
     key: 'google_ultra',
+    mode: 'fixed_channels',
     title: 'Google AI Ultra',
+    eyebrow: 'OFFICIAL WEB + APP STORE · MONTHLY ONLY',
     description: 'Google AI Ultra 5×（20 TB）与 20×（30 TB）全球月价。官网通过住宅代理同会话核验当地 IP、本币与数字；App Store 扫描 Google 全部 16 款含内购软件并按涨价后新开用户取最高有效月价。',
     note: '官网仅采用 Google 官方地区正常月付标价（确系仅收美元地区按美元折算）。App Store 每日 05:05 直连巡检，同币种低于官网 65%（如仅老用户旧续订价进 Top 10）将标黄并移出最低价看板。',
     plans: Object.freeze([
@@ -36,6 +40,19 @@ export const PRODUCT_CONFIG = Object.freeze({
       { key: 'all', label: '全部 2 档' },
       { key: 'web', label: '仅官网' },
       { key: 'apple', label: '仅 App Store' },
+    ]),
+  }),
+  disney_plus: Object.freeze({
+    key: 'disney_plus',
+    mode: 'dynamic_plans',
+    title: 'Disney+',
+    eyebrow: 'OFFICIAL DISNEYPLUS.COM · MONTHLY ONLY',
+    description: '直连 disneyplus.com 官方定价帮助接口采集全球 101 个官方国家/地区含 Disney+ 月付套餐（含独立套餐与含 Disney+ 捆绑包），展示本地月付金额并按各区价格由低到高排列，支持全部套餐欧元升序筛选。',
+    note: '',
+    plans: Object.freeze([]),
+    filters: Object.freeze([
+      { key: 'by_region', label: '按地区分档（由低到高）' },
+      { key: 'all_asc', label: '全部套餐升序（低→高）' },
     ]),
   }),
 });
@@ -72,13 +89,18 @@ export function safeSourceUrl(value) {
 
 export function productFromHash(hash = typeof location !== 'undefined' ? location.hash : '') {
   const h = String(hash || '').toLowerCase();
+  if (h.includes('disney')) return 'disney_plus';
   if (h.includes('google') || h.includes('ultra')) return 'google_ultra';
   return 'chatgpt';
 }
 
+export function isDynamicPlansProduct(productKey) {
+  return PRODUCT_CONFIG[productKey]?.mode === 'dynamic_plans';
+}
+
 export function buildColumns(productKey, filterKey = 'all') {
   const cfg = PRODUCT_CONFIG[productKey];
-  if (!cfg) return [];
+  if (!cfg || cfg.mode === 'dynamic_plans') return [];
   const cols = [];
   for (const plan of cfg.plans) {
     if (filterKey === 'personal' && plan.group !== 'personal') continue;
@@ -103,6 +125,7 @@ export function buildColumns(productKey, filterKey = 'all') {
 export function applyOverridesAndGuardToProduct(productKey, rawProd, overridesDoc) {
   const prod = structuredClone(rawProd);
   const cfg = PRODUCT_CONFIG[productKey];
+  if (!cfg || cfg.mode === 'dynamic_plans') return prod;
   const entries = overridesDoc?.entries || {};
   const applePlans = prod.applePlans || cfg.plans.filter((p) => p.channels.includes('apple')).map((p) => p.key);
 
@@ -253,16 +276,92 @@ export function sortCountriesForColumn(countries, column, fx) {
   });
 }
 
+export function disneyPlanEuroAmount(plan, fx) {
+  if (!plan || typeof plan.amount !== 'number' || !Number.isFinite(plan.amount) || plan.amount <= 0) return null;
+  const cur = String(plan.currency || '').toUpperCase();
+  if (!/^[A-Z]{3}$/.test(cur)) return null;
+  const rate = fx?.rates?.[cur]?.rate;
+  return typeof rate === 'number' && Number.isFinite(rate) && rate > 0 ? plan.amount / rate : null;
+}
+
+export function sortDisneyCountriesByTier(countries, tierIndex, fx) {
+  return [...countries].sort((a, b) => {
+    if (typeof tierIndex === 'number' && tierIndex >= 0) {
+      const av = disneyPlanEuroAmount(a.plans?.[tierIndex], fx);
+      const bv = disneyPlanEuroAmount(b.plans?.[tierIndex], fx);
+      if (av === null && bv !== null) return 1;
+      if (av !== null && bv === null) return -1;
+      if (av !== null && bv !== null && av !== bv) return av - bv;
+    }
+    return String(a.code).localeCompare(String(b.code));
+  });
+}
+
+export function disneyCountryMatchesQuery(country, query) {
+  const q = String(query || '').trim().toLowerCase();
+  if (!q) return true;
+  if (
+    String(country.code || '').toLowerCase().includes(q) ||
+    String(country.name || '').toLowerCase().includes(q) ||
+    String(country.nameEn || '').toLowerCase().includes(q)
+  ) {
+    return true;
+  }
+  return (country.plans || []).some((p) => String(p.name || '').toLowerCase().includes(q));
+}
+
+export function flattenDisneyPlansAscending(prod, fx, searchQuery = '') {
+  const q = String(searchQuery || '').trim().toLowerCase();
+  const rows = [];
+  for (const country of prod?.countries || []) {
+    if (country.excluded) continue;
+    const countryHit =
+      !q ||
+      String(country.code || '').toLowerCase().includes(q) ||
+      String(country.name || '').toLowerCase().includes(q) ||
+      String(country.nameEn || '').toLowerCase().includes(q);
+    (country.plans || []).forEach((plan, tierIndex) => {
+      if (!countryHit && !String(plan.name || '').toLowerCase().includes(q)) return;
+      rows.push({
+        country,
+        plan,
+        tierIndex,
+        euro: disneyPlanEuroAmount(plan, fx),
+      });
+    });
+  }
+  rows.sort((a, b) => {
+    if (a.euro === null && b.euro !== null) return 1;
+    if (a.euro !== null && b.euro === null) return -1;
+    if (a.euro !== null && b.euro !== null && a.euro !== b.euro) return a.euro - b.euro;
+    const codeCmp = String(a.country.code).localeCompare(String(b.country.code));
+    if (codeCmp !== 0) return codeCmp;
+    if (a.plan.amount !== b.plan.amount) return a.plan.amount - b.plan.amount;
+    return String(a.plan.name || '').localeCompare(String(b.plan.name || ''));
+  });
+  return rows;
+}
+
 const ZERO_DECIMAL_CURRENCIES = new Set([
   'BIF', 'CLP', 'DJF', 'GNF', 'ISK', 'JPY', 'KMF', 'KRW',
   'PYG', 'RWF', 'UGX', 'VND', 'VUV', 'XAF', 'XOF', 'XPF',
 ]);
 const THREE_DECIMAL_CURRENCIES = new Set(['BHD', 'IQD', 'JOD', 'KWD', 'LYD', 'OMR', 'TND']);
+const INTEGER_FRIENDLY_CURRENCIES = new Set(['IDR', 'COP', 'HUF', 'IQD']);
 
 export function formatMoney(amount, currency) {
   if (typeof amount !== 'number' || !Number.isFinite(amount)) return '—';
   const digits = ZERO_DECIMAL_CURRENCIES.has(currency) ? 0 : THREE_DECIMAL_CURRENCIES.has(currency) ? 3 : 2;
   return `${currency} ${amount.toLocaleString('en-US', { minimumFractionDigits: digits, maximumFractionDigits: digits })}`;
+}
+
+export function formatDisneyMoney(amount, currency) {
+  if (typeof amount !== 'number' || !Number.isFinite(amount)) return '—';
+  const cur = String(currency || '').toUpperCase();
+  if (INTEGER_FRIENDLY_CURRENCIES.has(cur) && Math.abs(amount - Math.round(amount)) < 1e-9) {
+    return `${cur} ${Math.round(amount).toLocaleString('en-US')}`;
+  }
+  return formatMoney(amount, cur);
 }
 
 export function formatEuro(eur) {
@@ -341,8 +440,17 @@ function visibleColumns() {
   return buildColumns(state.activeProduct, state.tierFilter);
 }
 
+const DEFAULT_FOOTNOTE =
+  '点击任意价格格查看原始来源、候选明细与 90 天历史新价轨迹。同币种下若 App Store 公开价低于官网 65%，自动标黄为「疑似旧续订价」并移出最低价看板；公开页面未露出时由每日 05:05 直连巡检账本保留近 90 天最高有效新价。';
+const DISNEY_FOOTNOTE =
+  '点击任意套餐查看官方说明、原始月付文本与已排除项（如 Extra Member、独立附加包、停售旧套餐与非 Disney+ 套餐）。所有价格直接采集自 disneyplus.com 官方定价帮助接口，零住宅代理消耗，每日 05:05 自动同步。';
+
 function renderHeaderAndStats(prod) {
   const cfg = PRODUCT_CONFIG[state.activeProduct];
+  const isDynamic = isDynamicPlansProduct(state.activeProduct);
+
+  const eyebrowEl = document.getElementById('heroEyebrow');
+  if (eyebrowEl) eyebrowEl.textContent = cfg.eyebrow || 'OFFICIAL WEB + APP STORE · MONTHLY ONLY';
   document.getElementById('heroDescription').textContent = cfg.description;
   document.getElementById('sectionNote').textContent = cfg.note;
 
@@ -352,31 +460,79 @@ function renderHeaderAndStats(prod) {
     btn.setAttribute('aria-pressed', String(active));
   });
 
+  const minSec = document.getElementById('minimumSection');
+  if (minSec) minSec.hidden = isDynamic;
+  const appleItem = document.getElementById('appleUpdatedItem');
+  if (appleItem) appleItem.hidden = isDynamic;
+  const suspectStat = document.getElementById('suspectStatItem');
+  if (suspectStat) suspectStat.hidden = isDynamic;
+  const historyStat = document.getElementById('historyStatItem');
+  if (historyStat) historyStat.hidden = isDynamic;
+  const totalPlansStat = document.getElementById('totalPlansStatItem');
+  if (totalPlansStat) totalPlansStat.hidden = !isDynamic;
+  const maxTiersStat = document.getElementById('maxTiersStatItem');
+  if (maxTiersStat) maxTiersStat.hidden = !isDynamic;
+  const verifiedOnlyLabel = document.getElementById('verifiedOnlyLabel');
+  if (verifiedOnlyLabel) verifiedOnlyLabel.hidden = isDynamic;
+  const suspectOnlyLabel = document.getElementById('suspectOnlyLabel');
+  if (suspectOnlyLabel) suspectOnlyLabel.hidden = isDynamic;
+  const validStatLabel = document.getElementById('validStatLabel');
+  if (validStatLabel) validStatLabel.textContent = isDynamic ? '含月付地区' : '含有效月价地区';
+  const searchInput = document.getElementById('searchInput');
+  if (searchInput) searchInput.placeholder = isDynamic ? '搜索国家 / 代码 / 套餐' : '搜索国家 / 代码';
+  const footnoteEl = document.getElementById('tableFootnote');
+  if (footnoteEl) footnoteEl.textContent = isDynamic ? DISNEY_FOOTNOTE : DEFAULT_FOOTNOTE;
+  const tableTitleEl = document.getElementById('tableTitle');
+  if (tableTitleEl) {
+    tableTitleEl.textContent = isDynamic
+      ? state.tierFilter === 'all_asc'
+        ? 'Disney+ 全部月付套餐升序'
+        : 'Disney+ 各地区月付分档（由低到高）'
+      : '各地区订阅月价';
+  }
+
   const countries = prod?.countries || [];
   let validRegions = 0;
   let suspectCells = 0;
   let historyRetainedCells = 0;
   let overrideCells = 0;
-  for (const row of countries) {
-    if (row.excluded) continue;
-    let hasValid = false;
-    for (const plan of cfg.plans) {
-      if (cellIsDisplayValid(row.web?.cells?.[plan.key])) hasValid = true;
-      const ac = row.apple?.cells?.[plan.key];
-      if (cellIsDisplayValid(ac)) {
-        hasValid = true;
-        if (ac.suspectGrandfathered) suspectCells += 1;
-        if (ac.historyRetained) historyRetainedCells += 1;
-        if (ac.manualOverride) overrideCells += 1;
-      }
+  let totalPlans = 0;
+  let maxTiers = 0;
+
+  if (isDynamic) {
+    for (const row of countries) {
+      if (row.excluded) continue;
+      const n = (row.plans || []).length;
+      if (n > 0) validRegions += 1;
+      totalPlans += n;
+      if (n > maxTiers) maxTiers = n;
     }
-    if (hasValid) validRegions += 1;
+  } else {
+    for (const row of countries) {
+      if (row.excluded) continue;
+      let hasValid = false;
+      for (const plan of cfg.plans) {
+        if (cellIsDisplayValid(row.web?.cells?.[plan.key])) hasValid = true;
+        const ac = row.apple?.cells?.[plan.key];
+        if (cellIsDisplayValid(ac)) {
+          hasValid = true;
+          if (ac.suspectGrandfathered) suspectCells += 1;
+          if (ac.historyRetained) historyRetainedCells += 1;
+          if (ac.manualOverride) overrideCells += 1;
+        }
+      }
+      if (hasValid) validRegions += 1;
+    }
   }
 
   document.getElementById('candidateCount').textContent = String(countries.length);
   document.getElementById('validCount').textContent = String(validRegions);
   document.getElementById('suspectCount').textContent = String(suspectCells);
   document.getElementById('historyRetainedCount').textContent = String(historyRetainedCells);
+  const totalPlansEl = document.getElementById('totalPlansCount');
+  if (totalPlansEl) totalPlansEl.textContent = String(totalPlans);
+  const maxTiersEl = document.getElementById('maxTiersCount');
+  if (maxTiersEl) maxTiersEl.textContent = String(maxTiers);
 
   const freshness = formatProductFreshness(prod, state.fx || state.published?.fx);
   const webTimeEl = document.getElementById('webUpdatedTime');
@@ -399,7 +555,7 @@ function renderHeaderAndStats(prod) {
   }
   const coverageEl = document.getElementById('channelCoverage');
   if (coverageEl) {
-    if (overrideCells > 0) {
+    if (!isDynamic && overrideCells > 0) {
       coverageEl.textContent = `已实测校准 ${overrideCells} 项`;
       coverageEl.hidden = false;
     } else {
@@ -409,7 +565,7 @@ function renderHeaderAndStats(prod) {
   }
 
   const guardNotice = document.getElementById('guardNotice');
-  if (suspectCells > 0) {
+  if (!isDynamic && suspectCells > 0) {
     guardNotice.innerHTML = `<span>检测到 <strong>${suspectCells}</strong> 个同币种 App Store 公开价明显低于官网（&lt; 65%，疑似老用户旧续订价占住 Top 10），已标黄警示并自动排除出最低价看板。</span><button id="jumpSuspectBtn" type="button" class="guard-link-btn">${state.suspectOnly ? '恢复查看全部地区' : '仅看这些标疑地区'}</button>`;
     guardNotice.hidden = false;
     document.getElementById('jumpSuspectBtn').addEventListener('click', () => {
@@ -424,6 +580,7 @@ function renderHeaderAndStats(prod) {
 
 function renderFilterPills() {
   const cfg = PRODUCT_CONFIG[state.activeProduct];
+  const isDynamic = isDynamicPlansProduct(state.activeProduct);
   const host = document.getElementById('tierFilters');
   host.innerHTML = cfg.filters
     .map((f) => `<button type="button" class="tier-pill ${state.tierFilter === f.key ? 'active' : ''}" data-filter="${f.key}">${escapeHTML(f.label)}</button>`)
@@ -431,9 +588,17 @@ function renderFilterPills() {
   host.querySelectorAll('.tier-pill').forEach((btn) => {
     btn.addEventListener('click', () => {
       state.tierFilter = btn.dataset.filter;
-      const visibleCols = visibleColumns();
-      if (state.sort && !visibleCols.some((c) => c.key === state.sort)) {
-        state.sort = null;
+      if (isDynamic) {
+        if (state.tierFilter === 'by_region' && !state.sort) {
+          state.sort = 'tier-0';
+        }
+        const scrollBox = document.getElementById('priceTableScroll');
+        if (scrollBox) scrollBox.scrollLeft = 0;
+      } else {
+        const visibleCols = visibleColumns();
+        if (state.sort && !visibleCols.some((c) => c.key === state.sort)) {
+          state.sort = null;
+        }
       }
       renderAll();
     });
@@ -661,6 +826,8 @@ function renderTable(prod, cols) {
   document.getElementById('excludedList').textContent = excluded.length
     ? excluded.map((r) => `${r.flag || ''} ${r.name} (${r.code})`).join('、')
     : '暂无确认双渠道均不支持的地区。';
+  const excludedPanel = document.getElementById('excludedPanel');
+  if (excludedPanel) excludedPanel.hidden = false;
 
   tbody.querySelectorAll('.price-button').forEach((btn) => {
     btn.addEventListener('click', () => {
@@ -671,6 +838,235 @@ function renderTable(prod, cols) {
   if (typeof requestAnimationFrame === 'function') {
     requestAnimationFrame(syncScrollAssist);
   }
+}
+
+function renderDisneyTable(prod) {
+  const thead = document.getElementById('tableHead');
+  const tbody = document.getElementById('tableBody');
+  const table = document.getElementById('priceTable');
+  const jumpsHost = document.getElementById('tierJumpPills');
+  const excludedPanel = document.getElementById('excludedPanel');
+
+  const excluded = [];
+  const allRows = (prod?.countries || []).filter((r) => {
+    if (r.excluded) {
+      excluded.push(r);
+      return false;
+    }
+    return true;
+  });
+
+  if (excludedPanel) {
+    excludedPanel.hidden = excluded.length === 0;
+    document.getElementById('excludedSummary').textContent = `暂未收录月付套餐的地区（${excluded.length}）`;
+    document.getElementById('excludedList').textContent = excluded.length
+      ? excluded.map((r) => `${r.flag || ''} ${r.name} (${r.code})`).join('、')
+      : '全部官方地区均已收录月付套餐。';
+  }
+
+  if (state.tierFilter === 'all_asc') {
+    const items = flattenDisneyPlansAscending(prod, state.fx, state.search);
+    const regionSet = new Set(items.map((it) => it.country.code));
+    table.className = 'disney-flat';
+    thead.innerHTML = `
+      <tr class="disney-head">
+        <th scope="col" class="rank-head">#</th>
+        <th scope="col" class="country-head">国家 / 地区</th>
+        <th scope="col" class="disney-flat-head">套餐名称</th>
+        <th scope="col" class="disney-flat-head num-col">本地月付</th>
+        <th scope="col" class="disney-flat-head num-col sorted">折算欧元 ↑</th>
+      </tr>
+    `;
+    if (jumpsHost) jumpsHost.innerHTML = '';
+
+    if (!items.length) {
+      tbody.innerHTML = `<tr class="empty-table"><td colspan="5">没有匹配当前搜索条件的 Disney+ 月付套餐。</td></tr>`;
+    } else {
+      tbody.innerHTML = items.map((it, idx) => `
+        <tr class="disney-flat-row" data-country="${escapeHTML(it.country.code)}" data-plan-idx="${it.tierIndex}">
+          <td class="rank-cell">${idx + 1}</td>
+          <td class="country-cell"><div class="country-name" title="${escapeHTML(it.country.name)}"><span class="country-flag">${escapeHTML(it.country.flag || '')}</span>${escapeHTML(it.country.name)}</div><div class="country-meta"><span class="country-code">${escapeHTML(it.country.code)}</span><span class="disney-count-pill">档位 ${it.tierIndex + 1}</span></div></td>
+          <td class="disney-flat-name-cell">
+            <button type="button" class="disney-flat-plan-btn" data-country="${escapeHTML(it.country.code)}" data-plan-idx="${it.tierIndex}">
+              <span>${escapeHTML(it.plan.name)}</span>
+              ${it.plan.isBundle ? '<span class="cell-badge badge-bundle">捆绑</span>' : ''}
+            </button>
+          </td>
+          <td class="disney-flat-num-cell">${escapeHTML(formatDisneyMoney(it.plan.amount, it.plan.currency))}</td>
+          <td class="disney-flat-num-cell sorted">${escapeHTML(formatEuro(it.euro))}</td>
+        </tr>
+      `).join('');
+    }
+
+    document.getElementById('tableStats').textContent =
+      `共 ${items.length} 个含 Disney+ 月付套餐（覆盖 ${regionSet.size} / ${allRows.length} 个地区 · 全部套餐按欧元升序）`;
+
+    tbody.querySelectorAll('.disney-flat-row').forEach((tr) => {
+      tr.addEventListener('click', () => {
+        openDisneyDetailDialog(tr.dataset.country, Number(tr.dataset.planIdx));
+      });
+    });
+
+    if (typeof requestAnimationFrame === 'function') {
+      requestAnimationFrame(syncScrollAssist);
+    }
+    return;
+  }
+
+  // Default: by_region matrix with non-fixed generic headers (档位 1, 档位 2, ...)
+  const filtered = allRows.filter((row) => disneyCountryMatchesQuery(row, state.search));
+  const maxTiers = Math.max(1, ...filtered.map((r) => (r.plans || []).length));
+  let tierIndex = null;
+  if (typeof state.sort === 'string') {
+    const m = /^tier-(\d+)$/.exec(state.sort);
+    if (m) {
+      const parsed = Number(m[1]);
+      tierIndex = parsed < maxTiers ? parsed : 0;
+    }
+  }
+  const sortedRows = sortDisneyCountriesByTier(filtered, tierIndex, state.fx);
+  const filteredPlansCount = sortedRows.reduce((acc, r) => acc + (r.plans || []).length, 0);
+
+  table.className = 'disney-matrix';
+  thead.innerHTML = `
+    <tr class="disney-head">
+      <th scope="col" class="rank-head">#</th>
+      <th scope="col" class="country-head">国家 / 地区</th>
+      ${Array.from({ length: maxTiers }, (_, i) => `
+        <th scope="col" class="disney-tier-head ${tierIndex === i ? 'sorted' : ''}" data-disney-tier="${i}">
+          <button type="button" data-disney-sort="tier-${i}">档位 ${i + 1}</button>
+        </th>
+      `).join('')}
+    </tr>
+  `;
+
+  thead.querySelectorAll('[data-disney-sort]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const k = btn.dataset.disneySort;
+      state.sort = state.sort === k ? null : k;
+      renderAll();
+    });
+  });
+
+  if (jumpsHost) {
+    jumpsHost.innerHTML = Array.from({ length: maxTiers }, (_, i) => `
+      <button type="button" class="jump-pill" data-jump-tier="${i}">档位 ${i + 1}</button>
+    `).join('');
+    jumpsHost.querySelectorAll('[data-jump-tier]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const scrollBox = document.getElementById('priceTableScroll');
+        const targetTh = document.querySelector(`#tableHead th[data-disney-tier="${btn.dataset.jumpTier}"]`);
+        const countryTh = document.querySelector('#tableHead th.country-head');
+        const rankTh = document.querySelector('#tableHead th.rank-head');
+        if (scrollBox && targetTh) {
+          const stickyWidth = (rankTh?.offsetWidth || 34) + (countryTh?.offsetWidth || 124);
+          scrollBox.scrollTo({ left: Math.max(0, targetTh.offsetLeft - stickyWidth), behavior: 'smooth' });
+        }
+      });
+    });
+  }
+
+  if (!sortedRows.length) {
+    tbody.innerHTML = `<tr class="empty-table"><td colspan="${2 + maxTiers}">没有匹配当前搜索条件的地区或套餐。</td></tr>`;
+  } else {
+    tbody.innerHTML = sortedRows.map((row, idx) => {
+      const plans = row.plans || [];
+      const cellsHtml = Array.from({ length: maxTiers }, (_, i) => {
+        const plan = plans[i];
+        const sortedCls = tierIndex === i ? 'sorted' : '';
+        if (!plan) {
+          return `<td class="disney-plan-cell empty-slot ${sortedCls}">—</td>`;
+        }
+        const eur = disneyPlanEuroAmount(plan, state.fx);
+        return `
+          <td class="disney-plan-cell ${sortedCls}">
+            <button type="button" class="disney-plan-btn" data-country="${escapeHTML(row.code)}" data-plan-idx="${i}">
+              <div class="disney-plan-name" title="${escapeHTML(plan.name)}">${escapeHTML(plan.name)}</div>
+              <div class="local-price">${escapeHTML(formatDisneyMoney(plan.amount, plan.currency))}</div>
+              <div class="disney-plan-meta">
+                <span class="eur-price">${escapeHTML(formatEuro(eur))}</span>
+                ${plan.isBundle ? '<span class="cell-badge badge-bundle">捆绑</span>' : ''}
+              </div>
+            </button>
+          </td>
+        `;
+      }).join('');
+      return `
+        <tr>
+          <td class="rank-cell">${idx + 1}</td>
+          <td class="country-cell"><div class="country-name" title="${escapeHTML(row.name)}"><span class="country-flag">${escapeHTML(row.flag || '')}</span>${escapeHTML(row.name)}</div><div class="country-meta"><span class="country-code">${escapeHTML(row.code)}</span><span class="disney-count-pill">${plans.length} 档</span></div></td>
+          ${cellsHtml}
+        </tr>
+      `;
+    }).join('');
+  }
+
+  document.getElementById('tableStats').textContent =
+    `显示 ${sortedRows.length} / ${allRows.length} 个地区（共 ${filteredPlansCount} 个含 Disney+ 月付套餐 · 各区按价格由低到高排列` +
+    `${tierIndex !== null ? ` · 已按「档位 ${tierIndex + 1}」欧元升序` : ' · 按地区代码排序'}）`;
+
+  tbody.querySelectorAll('.disney-plan-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      openDisneyDetailDialog(btn.dataset.country, Number(btn.dataset.planIdx));
+    });
+  });
+
+  if (typeof requestAnimationFrame === 'function') {
+    requestAnimationFrame(syncScrollAssist);
+  }
+}
+
+const EXCLUDED_REASON_LABELS = {
+  addon_table: '独立附加项 / Extra Member（非基础套餐）',
+  extra_member: 'Extra Member 额外成员费',
+  discontinued_or_legacy: '官方已停售 / Legacy 旧套餐',
+  no_disney_plus: '不含 Disney+ 服务',
+  no_monthly_price: '无月付标价',
+};
+
+function openDisneyDetailDialog(countryCode, planIndex) {
+  const prod = activeProductRaw();
+  const row = (prod?.countries || []).find((r) => r.code === countryCode);
+  const plan = row?.plans?.[planIndex];
+  if (!row || !plan) return;
+  const eur = disneyPlanEuroAmount(plan, state.fx);
+  const srcUrl = safeSourceUrl(plan.sourceUrl || row.sourceUrl);
+  const srcLink = srcUrl
+    ? `<a href="${escapeHTML(srcUrl)}" target="_blank" rel="noreferrer">${escapeHTML(srcUrl)} ↗</a>`
+    : '—';
+
+  document.getElementById('detailTitle').textContent =
+    `${row.flag || ''} ${row.name} (${row.code}) · 档位 ${planIndex + 1} · Disney+ 官网`;
+
+  const otherPlansHtml = (row.plans || []).length
+    ? `<div class="evidence-section"><h3>该地区全部含 Disney+ 月付档位（由低到高共 ${row.plans.length} 档）</h3><ul class="candidate-list">${row.plans.map((p, i) => {
+      const pEur = disneyPlanEuroAmount(p, state.fx);
+      const marker = i === planIndex ? ' [当前查看]' : '';
+      const bTag = p.isBundle ? ' [捆绑]' : '';
+      return `<li><strong>档位 ${i + 1} · ${escapeHTML(p.name)}</strong>${escapeHTML(bTag)}${escapeHTML(marker)}：${escapeHTML(formatDisneyMoney(p.amount, p.currency))} <span class="subtle">${escapeHTML(formatEuro(pEur))}</span></li>`;
+    }).join('')}</ul></div>`
+    : '';
+
+  const excludedHtml = Array.isArray(row.excludedPlans) && row.excludedPlans.length
+    ? `<div class="evidence-section"><h3>该地区已自动排除的非月付 / 非 Disney+ 项（${row.excludedPlans.length}）</h3><ul class="candidate-list">${row.excludedPlans.map((ex) => `<li><strong>${escapeHTML(ex.name)}</strong> · ${escapeHTML(EXCLUDED_REASON_LABELS[ex.reason] || ex.reason)}</li>`).join('')}</ul></div>`
+    : '';
+
+  document.getElementById('detailBody').innerHTML = `
+    <div class="detail-price">${escapeHTML(formatDisneyMoney(plan.amount, plan.currency))}</div>
+    <div class="detail-eur">${escapeHTML(formatEuro(eur))} · ${escapeHTML(plan.name)}${plan.isBundle ? '（含 Disney+ 捆绑包）' : ''}</div>
+    ${plan.features ? `<div class="detail-reason">${escapeHTML(plan.features)}</div>` : ''}
+    <dl class="detail-grid">
+      <dt>官方套餐名</dt><dd>${escapeHTML(plan.name)}</dd>
+      <dt>原始月付文本</dt><dd>${escapeHTML(plan.rawPriceText || '—')}</dd>
+      <dt>采集时间</dt><dd>${escapeHTML(formatTime(plan.observedAt || row.observedAt))}</dd>
+      <dt>官方语言区</dt><dd>${escapeHTML(row.locale || '—')}</dd>
+      <dt>官方来源链接</dt><dd>${srcLink}</dd>
+    </dl>
+    ${otherPlansHtml}
+    ${excludedHtml}
+  `;
+
+  document.getElementById('priceDetails').showModal();
 }
 
 export function syncScrollAssist() {
@@ -909,9 +1305,10 @@ function renderAdminBody() {
       <form id="dispatchRefreshForm" class="form-grid">
         <label class="form-field">产品
           <select name="product">
-            <option value="all">全部（ChatGPT + Google AI Ultra）</option>
+            <option value="all">全部（ChatGPT + Google AI Ultra + Disney+）</option>
             <option value="chatgpt">仅 ChatGPT（7 档）</option>
             <option value="google_ultra">仅 Google AI Ultra（2 档）</option>
+            <option value="disney_plus">仅 Disney+（官网直连，零代理）</option>
           </select>
         </label>
         <label class="form-field">渠道范围
@@ -937,7 +1334,7 @@ function renderAdminBody() {
     </div>
 
     <div class="admin-section">
-      <h3>3. 最近云端任务（含每日 05:05 Apple 巡检）</h3>
+      <h3>3. 最近云端任务（含每日 05:05 Apple 与 Disney+ 巡检）</h3>
       ${runs.length ? `<ul class="candidate-list">${runs.map((r) => `<li><strong>${escapeHTML(r.name)}</strong> · ${escapeHTML(r.status)} ${r.conclusion ? `(${escapeHTML(r.conclusion)})` : ''} · ${escapeHTML(formatTime(r.updatedAt))} <a href="${escapeHTML(r.htmlUrl)}" target="_blank" rel="noreferrer">日志 ↗</a></li>`).join('')}</ul>` : '<p class="subtle">暂无最近运行记录。</p>'}
     </div>
 
@@ -1030,11 +1427,16 @@ function renderFxState() {
 function renderAll() {
   const prod = activeProductRaw();
   if (!prod) return;
-  const cols = visibleColumns();
+  const isDynamic = isDynamicPlansProduct(state.activeProduct);
   renderHeaderAndStats(prod);
   renderFilterPills();
-  renderMinimumGrid(prod, cols);
-  renderTable(prod, cols);
+  if (isDynamic) {
+    renderDisneyTable(prod);
+  } else {
+    const cols = visibleColumns();
+    renderMinimumGrid(prod, cols);
+    renderTable(prod, cols);
+  }
   renderFxState();
 }
 
@@ -1055,15 +1457,27 @@ async function refreshLiveFx() {
 
 async function boot() {
   state.activeProduct = productFromHash();
+  if (isDynamicPlansProduct(state.activeProduct)) {
+    state.tierFilter = 'by_region';
+    state.sort = 'tier-0';
+  }
 
   document.querySelectorAll('.product-tab').forEach((btn) => {
     btn.addEventListener('click', () => {
       const next = btn.dataset.product;
       if (next === state.activeProduct) return;
       state.activeProduct = next;
-      state.tierFilter = 'all';
-      state.sort = null;
-      history.replaceState(null, '', next === 'google_ultra' ? '#google-ultra' : '#chatgpt');
+      if (isDynamicPlansProduct(next)) {
+        state.tierFilter = 'by_region';
+        state.sort = 'tier-0';
+      } else {
+        state.tierFilter = 'all';
+        state.sort = null;
+      }
+      const scrollBox = document.getElementById('priceTableScroll');
+      if (scrollBox) scrollBox.scrollLeft = 0;
+      const nextHash = next === 'disney_plus' ? '#disney-plus' : next === 'google_ultra' ? '#google-ultra' : '#chatgpt';
+      history.replaceState(null, '', nextHash);
       renderAll();
     });
   });

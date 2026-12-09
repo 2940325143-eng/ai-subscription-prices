@@ -129,6 +129,19 @@ test('authenticated refresh dispatches GitHub Actions workflow and validates inp
   assert.match(dispatchedCalls[0].url, /\/actions\/workflows\/refresh-prices\.yml\/dispatches$/);
   const sentBody = JSON.parse(dispatchedCalls[0].init.body);
   assert.deepEqual(sentBody.inputs, { product: 'google_ultra', scope: 'web', mode: 'retry', countries: 'TR,US' });
+
+  const disneyRes = await handleApiRequest(
+    new Request('https://example.com/api/admin/refresh', {
+      method: 'POST',
+      headers: { cookie, 'content-type': 'application/json' },
+      body: JSON.stringify({ product: 'disney_plus', scope: 'web', mode: 'full', countries: '' }),
+    }),
+    ENV,
+    { fetch: mockFetch },
+  );
+  assert.equal(disneyRes.status, 202);
+  const disneyBody = JSON.parse(dispatchedCalls[1].init.body);
+  assert.deepEqual(disneyBody.inputs, { product: 'disney_plus', scope: 'web', mode: 'full', countries: '' });
 });
 
 test('admin status returns GitHub secret presence metadata only and never leaks values', async () => {

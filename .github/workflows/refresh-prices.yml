@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       product:
-        description: Product to refresh (all, chatgpt, google_ultra)
+        description: Product to refresh (all, chatgpt, google_ultra, disney_plus)
         required: true
         default: all
         type: choice
@@ -12,6 +12,7 @@ on:
           - all
           - chatgpt
           - google_ultra
+          - disney_plus
       scope:
         description: Channel scope (apple, web, all)
         required: true
@@ -61,9 +62,9 @@ jobs:
 
       - name: Run cloud price collector
         env:
-          IPROYAL_PROXY_USER: ${{ inputs.scope != 'apple' && secrets.IPROYAL_PROXY_USER || '' }}
-          IPROYAL_PROXY_PASS: ${{ inputs.scope != 'apple' && secrets.IPROYAL_PROXY_PASS || '' }}
-          IPROYAL_PROXY_ENDPOINT: ${{ inputs.scope != 'apple' && secrets.IPROYAL_PROXY_ENDPOINT || '' }}
+          IPROYAL_PROXY_USER: ${{ inputs.product != 'disney_plus' && inputs.scope != 'apple' && secrets.IPROYAL_PROXY_USER || '' }}
+          IPROYAL_PROXY_PASS: ${{ inputs.product != 'disney_plus' && inputs.scope != 'apple' && secrets.IPROYAL_PROXY_PASS || '' }}
+          IPROYAL_PROXY_ENDPOINT: ${{ inputs.product != 'disney_plus' && inputs.scope != 'apple' && secrets.IPROYAL_PROXY_ENDPOINT || '' }}
         run: |
           python3 -m collector.cli \
             --product "${{ inputs.product }}" \

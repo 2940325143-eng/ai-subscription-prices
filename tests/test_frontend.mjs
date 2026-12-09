@@ -5,10 +5,14 @@ import {
   PRODUCT_CONFIG,
   applyOverridesAndGuardToProduct,
   buildColumns,
+  flattenDisneyPlansAscending,
+  formatDisneyMoney,
   formatFxUpdatedDisplay,
   formatProductFreshness,
   formatTime,
   minimumPricesForProduct,
+  productFromHash,
+  sortDisneyCountriesByTier,
 } from '../public/app.js';
 
 test('ChatGPT 7-tier column filters produce expected column counts', () => {
@@ -210,4 +214,86 @@ test('formatProductFreshness uses webUpdatedAt and appleUpdatedAt instead of sna
   assert.notEqual(freshness.web.text, snapshotTime);
   assert.notEqual(freshness.apple.text, snapshotTime);
   assert.equal(freshness.fx.text, '2026-11-20');
+});
+
+test('productFromHash resolves chatgpt, google_ultra, and disney_plus', () => {
+  assert.equal(productFromHash('#disney-plus'), 'disney_plus');
+  assert.equal(productFromHash('#disney'), 'disney_plus');
+  assert.equal(productFromHash('#google-ultra'), 'google_ultra');
+  assert.equal(productFromHash('#chatgpt'), 'chatgpt');
+  assert.equal(productFromHash(''), 'chatgpt');
+});
+
+test('flattenDisneyPlansAscending and sortDisneyCountriesByTier sort strictly by EUR ascending', () => {
+  const fx = {
+    rates: {
+      EUR: { rate: 1 },
+      PHP: { rate: 69.5 },
+      USD: { rate: 1.1 },
+      IDR: { rate: 19900 },
+    },
+  };
+  const prod = {
+    countries: [
+      {
+        code: 'US',
+        name: '美国',
+        nameEn: 'United States',
+        excluded: false,
+        plans: [
+          { name: 'Disney+', amount: 12.49, currency: 'USD', isBundle: false },
+          { name: 'Disney+, Hulu Bundle', amount: 12.99, currency: 'USD', isBundle: true },
+        ],
+      },
+      {
+        code: 'PH',
+        name: '菲律宾',
+        nameEn: 'Philippines',
+        excluded: false,
+        plans: [
+          { name: 'Disney+ Standard with Ads', amount: 199, currency: 'PHP', isBundle: false },
+          { name: 'Disney+ Standard', amount: 289, currency: 'PHP', isBundle: false },
+        ],
+      },
+      {
+        code: 'ID',
+        name: '印度尼西亚',
+        nameEn: 'Indonesia',
+        excluded: false,
+        plans: [
+          { name: 'Disney+ Standard with Ads', amount: 59000, currency: 'IDR', isBundle: false },
+        ],
+      },
+    ],
+  };
+
+  const flat = flattenDisneyPlansAscending(prod, fx, '');
+  assert.equal(flat.length, 5);
+  assert.deepEqual(
+    flat.map((r) => `${r.country.code}:${r.plan.name}`),
+    [
+      'PH:Disney+ Standard with Ads',
+      'ID:Disney+ Standard with Ads',
+      'PH:Disney+ Standard',
+      'US:Disney+',
+      'US:Disney+, Hulu Bundle',
+    ],
+  );
+  for (let i = 1; i < flat.length; i += 1) {
+    assert.ok(flat[i - 1].euro <= flat[i].euro);
+  }
+
+  const huluOnly = flattenDisneyPlansAscending(prod, fx, 'hulu');
+  assert.equal(huluOnly.length, 1);
+  assert.equal(huluOnly[0].country.code, 'US');
+
+  const byTier0 = sortDisneyCountriesByTier(prod.countries, 0, fx);
+  assert.deepEqual(byTier0.map((c) => c.code), ['PH', 'ID', 'US']);
+
+  const byTier1 = sortDisneyCountriesByTier(prod.countries, 1, fx);
+  assert.deepEqual(byTier1.map((c) => c.code), ['PH', 'US', 'ID']);
+
+  assert.equal(formatDisneyMoney(59000, 'IDR'), 'IDR 59,000');
+  assert.equal(formatDisneyMoney(9999, 'IQD'), 'IQD 9,999');
+  assert.equal(formatDisneyMoney(12.49, 'USD'), 'USD 12.49');
 });
