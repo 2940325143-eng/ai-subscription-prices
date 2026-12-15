@@ -88,6 +88,58 @@ class PublisherAndMigrationTests(unittest.TestCase):
         self.assertEqual(us_x["web"]["cells"]["premiumAnnual"]["period"], "year")
         self.assertEqual(us_x["apple"]["cells"]["premiumAnnual"]["period"], "year")
 
+        # iCloud+ snapshot integrity (all 5 tiers, 175 regions)
+        ic = pub["products"]["icloud_plus"]
+        self.assertEqual(ic["plans"], ["gb50", "gb200", "tb2", "tb6", "tb12"])
+        self.assertEqual(len(ic["countries"]), 175)
+        self.assertEqual(ic["summary"]["validRegions"], 175)
+        self.assertEqual(ic["summary"]["webValidCells"], 875)
+        de_ic = next(r for r in ic["countries"] if r["code"] == "DE")
+        self.assertEqual(de_ic["web"]["cells"]["gb200"]["amount"], 2.99)
+        self.assertEqual(de_ic["web"]["cells"]["gb200"]["currency"], "EUR")
+        bg_ic = next(r for r in ic["countries"] if r["code"] == "BG")
+        self.assertEqual(bg_ic["web"]["cells"]["gb50"]["currency"], "BGN")
+        self.assertIn("BGN", pub["fx"]["rates"])
+
+        # Apple Music Family snapshot integrity (standalone 76 + iCloud+ discount ~94+)
+        am = pub["products"]["apple_music"]
+        self.assertEqual(am["plans"], ["musicFamily", "icloudMusicFamily"])
+        fam_ok = sum(
+            1 for r in am["countries"]
+            if not r.get("excluded") and r["web"]["cells"]["musicFamily"]["status"] == "ok"
+        )
+        disc_ok = sum(
+            1 for r in am["countries"]
+            if not r.get("excluded") and r["web"]["cells"]["icloudMusicFamily"]["status"] == "ok"
+        )
+        self.assertGreaterEqual(fam_ok, 70)
+        self.assertGreaterEqual(disc_ok, 90)
+        la_am = next(r for r in am["countries"] if r["code"] == "LA")
+        self.assertNotEqual(la_am["web"]["cells"]["musicFamily"]["status"], "ok")
+
+        # Apple One snapshot integrity (30 priced Family, 16 Premier, 13 confirmed no-web-page + 59 existing-only excluded)
+        ao = pub["products"]["apple_one"]
+        self.assertEqual(ao["plans"], ["oneFamily", "onePremier"])
+        ao_disp = [r for r in ao["countries"] if not r.get("excluded")]
+        ao_excl = [r for r in ao["countries"] if r.get("excluded")]
+        self.assertEqual(len(ao_disp), 30)
+        self.assertEqual(
+            sum(1 for r in ao_disp if r["web"]["cells"]["oneFamily"]["status"] == "ok"),
+            30,
+        )
+        self.assertEqual(
+            sum(1 for r in ao_disp if r["web"]["cells"]["onePremier"]["status"] == "ok"),
+            16,
+        )
+        self.assertEqual(
+            sum(1 for r in ao_excl if r.get("excludeCategory") == "no_web_page"),
+            13,
+        )
+        self.assertEqual(
+            sum(1 for r in ao_excl if r.get("excludeCategory") == "existing_only"),
+            59,
+        )
+
     def test_manual_override_clears_tr_suspect_and_retains_raw_observed(self):
         pub = json.loads(PUBLISHED_PATH.read_text(encoding="utf-8"))
         products = copy.deepcopy(pub["products"])

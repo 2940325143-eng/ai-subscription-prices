@@ -425,6 +425,67 @@ def _finalize_dynamic_plans(prod: dict[str, Any], fx: dict[str, Any]) -> dict[st
 _finalize_disney_plus = _finalize_dynamic_plans
 
 X_SUBSCRIPTION_PLANS = ("plus", "premium", "premiumAnnual", "super", "ultra")
+APPLE_WEB_PRODUCT_PLANS = {
+    "icloud_plus": ("gb50", "gb200", "tb2", "tb6", "tb12"),
+    "apple_music": ("musicFamily", "icloudMusicFamily"),
+    "apple_one": ("oneFamily", "onePremier"),
+}
+
+
+def _finalize_apple_web_product(
+    product: str,
+    prod: dict[str, Any],
+    plans: tuple[str, ...],
+    overrides: dict[str, Any],
+) -> dict[str, Any]:
+    rows = prod.get("countries") or []
+    override_entries = (overrides or {}).get("entries") or {}
+    counts = {
+        "candidateCount": len(rows),
+        "displayedCount": 0,
+        "excludedCount": 0,
+        "validRegions": 0,
+        "webValidCells": 0,
+        "appleValidCells": 0,
+        "pendingCells": 0,
+        "errorCells": 0,
+        "suspectCells": 0,
+        "historyRetainedCells": 0,
+        "historyStaleCells": 0,
+        "overrideCells": 0,
+    }
+    for row in rows:
+        cc = str(row.get("code") or "").upper()
+        web_cells = (row.setdefault("web", {"status": "pending", "cells": {}})).setdefault("cells", {})
+        for plan in plans:
+            ov = override_entries.get(f"{product}:{cc}:web:{plan}")
+            if ov:
+                web_cells[plan] = apply_override_to_cell(web_cells.get(plan) or {"plan": plan}, ov)
+                counts["overrideCells"] += 1
+        row["excluded"] = bool(row.get("excluded"))
+        if row["excluded"]:
+            counts["excludedCount"] += 1
+            continue
+        counts["displayedCount"] += 1
+        any_valid = False
+        for plan in plans:
+            c = web_cells.get(plan) or {}
+            if (
+                c.get("status") == "ok"
+                and type(c.get("amount")) in (int, float)
+                and math.isfinite(c["amount"])
+                and c["amount"] > 0
+                and re.fullmatch(r"[A-Z]{3}", str(c.get("currency") or ""))
+            ):
+                counts["webValidCells"] += 1
+                any_valid = True
+            elif c.get("status") == "error":
+                counts["errorCells"] += 1
+            elif c.get("status") != "unavailable":
+                counts["pendingCells"] += 1
+        if any_valid:
+            counts["validRegions"] += 1
+    return counts
 
 
 def _finalize_x_subscription(
@@ -573,18 +634,31 @@ def build_published_snapshot(
         x_prod["updatedAt"] = now_at
         products_payload["x_subscription"] = x_prod
 
+    for apple_web_key, apple_web_plans in APPLE_WEB_PRODUCT_PLANS.items():
+        if isinstance(raw_products.get(apple_web_key), dict):
+            ap_prod = copy.deepcopy(raw_products[apple_web_key])
+            ap_prod["summary"] = _finalize_apple_web_product(apple_web_key, ap_prod, apple_web_plans, overrides)
+            ap_prod.setdefault("plans", list(apple_web_plans))
+            ap_prod["applePlans"] = []
+            ap_prod["webOnly"] = True
+            ap_prod["updatedAt"] = now_at
+            products_payload[apple_web_key] = ap_prod
+
     # Trim fx payload slightly if needed while keeping all rates
+    fx_rates = copy.deepcopy(fx.get("rates", {}))
+    if "BGN" not in fx_rates:
+        fx_rates["BGN"] = {"rate": 1.95583, "date": fx.get("referenceDate")}
     fx_clean = {
         "sourceUrl": fx.get("sourceUrl"),
         "referenceDate": fx.get("referenceDate"),
         "updatedAt": fx.get("updatedAt"),
-        "rates": fx.get("rates", {}),
+        "rates": fx_rates,
     }
 
     return {
         "schemaVersion": 2,
         "updatedAt": now_at,
-        "patrolSchedule": "每天北京时间 05:05 自动直连巡检 Apple、Disney+、Netflix 与 X Subscription（零住宅代理流量）",
+        "patrolSchedule": "每天北京时间 05:05 自动直连巡检 Apple（含 iCloud+ / Apple Music / Apple One）、Disney+、Netflix 与 X Subscription（零住宅代理流量）",
         "fx": fx_clean,
         "products": products_payload,
     }

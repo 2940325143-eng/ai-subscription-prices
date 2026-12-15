@@ -217,7 +217,10 @@ test('formatProductFreshness uses webUpdatedAt and appleUpdatedAt instead of sna
   assert.equal(freshness.fx.text, '2026-11-20');
 });
 
-test('productFromHash resolves all 5 products and X Subscription columns/annual format', () => {
+test('productFromHash resolves all 8 products and Apple service columns/filters', () => {
+  assert.equal(productFromHash('#icloud-plus'), 'icloud_plus');
+  assert.equal(productFromHash('#apple-music'), 'apple_music');
+  assert.equal(productFromHash('#apple-one'), 'apple_one');
   assert.equal(productFromHash('#x-subscription'), 'x_subscription');
   assert.equal(productFromHash('#netflix'), 'netflix');
   assert.equal(productFromHash('#disney-plus'), 'disney_plus');
@@ -233,6 +236,21 @@ test('productFromHash resolves all 5 products and X Subscription columns/annual 
   assert.equal(buildColumns('x_subscription', 'apple').length, 5);
   assert.equal(formatEuro(247.79, 'year'), '≈ €247.79 / 年');
   assert.equal(formatEuro(5.98, 'month'), '≈ €5.98 / 月');
+
+  assert.equal(PRODUCT_CONFIG.icloud_plus.webOnly, true);
+  assert.equal(buildColumns('icloud_plus', 'all').length, 5);
+  assert.equal(buildColumns('icloud_plus', 'standard').length, 3);
+  assert.equal(buildColumns('icloud_plus', 'large').length, 2);
+
+  assert.equal(PRODUCT_CONFIG.apple_music.webOnly, true);
+  assert.equal(buildColumns('apple_music', 'all').length, 2);
+  assert.equal(buildColumns('apple_music', 'standalone').length, 1);
+  assert.equal(buildColumns('apple_music', 'discount').length, 1);
+
+  assert.equal(PRODUCT_CONFIG.apple_one.webOnly, true);
+  assert.equal(buildColumns('apple_one', 'all').length, 2);
+  assert.equal(buildColumns('apple_one', 'family').length, 1);
+  assert.equal(buildColumns('apple_one', 'premier').length, 1);
 });
 
 test('flattenDisneyPlansAscending and sortDisneyCountriesByTier sort strictly by EUR ascending', () => {

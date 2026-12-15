@@ -27,6 +27,15 @@ const VALID_PLANS = Object.freeze({
     web: Object.freeze(['plus', 'premium', 'premiumAnnual', 'super', 'ultra']),
     apple: Object.freeze(['plus', 'premium', 'premiumAnnual', 'super', 'ultra']),
   }),
+  icloud_plus: Object.freeze({
+    web: Object.freeze(['gb50', 'gb200', 'tb2', 'tb6', 'tb12']),
+  }),
+  apple_music: Object.freeze({
+    web: Object.freeze(['musicFamily', 'icloudMusicFamily']),
+  }),
+  apple_one: Object.freeze({
+    web: Object.freeze(['oneFamily', 'onePremier']),
+  }),
 });
 
 let fxCache = null;
@@ -200,6 +209,9 @@ export function normalizeBankOfItalyRates(payload) {
   }
   const latestDate = dates[dates.length - 1];
   rates.EUR.date = latestDate;
+  if (!rates.BGN) {
+    rates.BGN = { rate: 1.95583, date: latestDate };
+  }
   return {
     rates,
     sourceUrl: FX_URL,
@@ -437,8 +449,28 @@ export async function handleApiRequest(request, env = {}, deps = {}) {
     const mode = String(body.mode || 'full');
     const rawCountries = String(body.countries || '').trim().toUpperCase();
 
-    if (!['all', 'chatgpt', 'google_ultra', 'disney_plus', 'netflix', 'x_subscription'].includes(product)) {
-      return jsonResponse({ ok: false, error: 'product 参数必须是 all、chatgpt、google_ultra、disney_plus、netflix 或 x_subscription' }, 400);
+    if (
+      ![
+        'all',
+        'chatgpt',
+        'google_ultra',
+        'disney_plus',
+        'netflix',
+        'x_subscription',
+        'icloud_plus',
+        'apple_music',
+        'apple_one',
+        'apple_services',
+      ].includes(product)
+    ) {
+      return jsonResponse(
+        {
+          ok: false,
+          error:
+            'product 参数必须是 all、chatgpt、google_ultra、disney_plus、netflix、x_subscription、icloud_plus、apple_music、apple_one 或 apple_services',
+        },
+        400,
+      );
     }
     if (!['apple', 'web', 'all'].includes(scope)) {
       return jsonResponse({ ok: false, error: 'scope 参数必须是 apple、web 或 all' }, 400);

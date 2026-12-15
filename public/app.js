@@ -1,4 +1,4 @@
-/* Unified ChatGPT, Google AI Ultra, Disney+, Netflix & The X Subscription cloud price explorer */
+/* Unified global cloud subscription price explorer (8 products) */
 
 export const PRODUCT_CONFIG = Object.freeze({
   chatgpt: Object.freeze({
@@ -94,6 +94,69 @@ export const PRODUCT_CONFIG = Object.freeze({
       { key: 'apple', label: '仅 App Store' },
     ]),
   }),
+  icloud_plus: Object.freeze({
+    key: 'icloud_plus',
+    mode: 'fixed_channels',
+    webOnly: true,
+    disableSuspectGuard: true,
+    title: 'iCloud+',
+    eyebrow: 'OFFICIAL APPLE SUPPORT 108047 · ZERO PROXY · MONTHLY ONLY',
+    description: '零住宅代理直连苹果官方支持页（support.apple.com/en-us/108047）采集全球 175 个国家/地区独立 iCloud+ 全部 5 个容量档位月费（50 GB / 200 GB / 2 TB / 6 TB / 12 TB），欧元区 20 国同步展开并实时折算欧元。',
+    note: '所有标价源自苹果官方 iCloud+ 全球定价表（含欧元区统一价），点击任意价格格可查看该国计税脚注（含税 / VAT / 美国州税）。每日北京时间 05:05 自动直连同步。',
+    footnote: '点击任意价格格查看官方计税脚注（脚注 2/3/4/5）与来源原文。保加利亚 BGN 按欧盟不可撤销固定汇率（1 EUR = 1.95583 BGN）换算；俄罗斯 RUB 因意大利央行暂停挂牌，保留原始卢布标价。',
+    plans: Object.freeze([
+      { key: 'gb50', label: '50 GB', badge: '50GB', badgeClass: '', channels: ['web'], group: 'standard' },
+      { key: 'gb200', label: '200 GB', badge: '200GB', badgeClass: '', channels: ['web'], group: 'standard' },
+      { key: 'tb2', label: '2 TB', badge: '2TB', badgeClass: 'tier-team', channels: ['web'], group: 'standard' },
+      { key: 'tb6', label: '6 TB', badge: '6TB', badgeClass: 'tier-purple', channels: ['web'], group: 'large' },
+      { key: 'tb12', label: '12 TB', badge: '12TB', badgeClass: 'tier-purple', channels: ['web'], group: 'large' },
+    ]),
+    filters: Object.freeze([
+      { key: 'all', label: '全部 5 档' },
+      { key: 'standard', label: '常用 3 档（50GB–2TB）' },
+      { key: 'large', label: '大容量（6TB / 12TB）' },
+    ]),
+  }),
+  apple_music: Object.freeze({
+    key: 'apple_music',
+    mode: 'fixed_channels',
+    webOnly: true,
+    disableSuspectGuard: true,
+    title: 'Apple Music 家庭',
+    eyebrow: 'OFFICIAL APPLE.COM + ICLOUD+ OFFER · ZERO PROXY · FAMILY (6 PEOPLE)',
+    description: '零住宅代理直连对比全球各地区「独立 Apple Music 家庭方案（6 人）月费」（76 区含单国精确价与拉美/加勒比区域参考价）与「官方 iCloud+ 专属权益加购完整版 Apple Music 家庭优惠月费」（96 区）。',
+    note: '左列「独立家庭」源自 apple.com 各区官网及 /la/・/lae/ 区域页（无单国脚注的拉美/加勒比 26 国标注「区域参考」）；右列「iCloud+ 优惠加购」源自 icloud.com 官方专属权益页与 Apple Newsroom，需同账号持有 Apple 直付 iCloud+ 套餐。',
+    footnote: '点击任意价格格查看官方原文摘录、适用条件与直达链接。独立家庭未建官网页的中小国家显示「待核实」；未上线新版 iCloud+ 优惠的地区在右列显示「不支持」。勾选「只看有有效月价」可隐藏双列均无价地区。',
+    plans: Object.freeze([
+      { key: 'musicFamily', label: '独立家庭（6 人）', badge: '独立', badgeClass: '', channels: ['web'], group: 'standalone' },
+      { key: 'icloudMusicFamily', label: 'iCloud+ 加购家庭（6 人）', badge: 'iCloud+ 优惠', badgeClass: 'tier-team', channels: ['web'], group: 'discount' },
+    ]),
+    filters: Object.freeze([
+      { key: 'all', label: '全部 2 项对比' },
+      { key: 'standalone', label: '仅独立家庭' },
+      { key: 'discount', label: '仅 iCloud+ 加购优惠' },
+    ]),
+  }),
+  apple_one: Object.freeze({
+    key: 'apple_one',
+    mode: 'fixed_channels',
+    webOnly: true,
+    disableSuspectGuard: true,
+    title: 'Apple One',
+    eyebrow: 'OFFICIAL APPLE.COM · ZERO PROXY · FAMILY & PREMIER',
+    description: '零住宅代理直连采集目前仍对新用户开放且官网公开标价的 Apple One 家庭（Family · 6 人 + 200 GB，30 区）与高级（Premier · 6 人 + 2 TB + Fitness+，16 区）各地区月费。',
+    note: '主表仅展示官方支持页 118205 确认仍对新用户开放且苹果官网有公开标价的 30 个地区（仅支持 Family 的地区在高级列标「不支持」）。经 3 轮重试确认无官网价格页的 13 个地区与已停售新开仅限老用户续订的 59 个地区均分类收录于表底折叠区。',
+    footnote: '点击任意价格格查看官方套餐权益与直达链接。系统每次自动解析 support.apple.com/en-us/118205 全部停售脚注（如 2026-09-14 与 2026-12-14 批次），未来若苹果继续扩大停售范围将自动同步隔离。',
+    plans: Object.freeze([
+      { key: 'oneFamily', label: 'Apple One 家庭（200GB）', badge: 'Family', badgeClass: '', channels: ['web'], group: 'family' },
+      { key: 'onePremier', label: 'Apple One 高级（2TB）', badge: 'Premier', badgeClass: 'tier-purple', channels: ['web'], group: 'premier' },
+    ]),
+    filters: Object.freeze([
+      { key: 'all', label: '全部 2 档' },
+      { key: 'family', label: '仅家庭（Family）' },
+      { key: 'premier', label: '仅高级（Premier）' },
+    ]),
+  }),
 });
 
 export const state = {
@@ -128,6 +191,9 @@ export function safeSourceUrl(value) {
 
 export function productFromHash(hash = typeof location !== 'undefined' ? location.hash : '') {
   const h = String(hash || '').toLowerCase();
+  if (h.includes('icloud')) return 'icloud_plus';
+  if (h.includes('apple-music') || h.includes('apple_music') || h === '#music') return 'apple_music';
+  if (h.includes('apple-one') || h.includes('apple_one')) return 'apple_one';
   if (h.includes('x-sub') || h.includes('x_sub') || h === '#x') return 'x_subscription';
   if (h.includes('netflix')) return 'netflix';
   if (h.includes('disney')) return 'disney_plus';
@@ -142,12 +208,10 @@ export function isDynamicPlansProduct(productKey) {
 export function buildColumns(productKey, filterKey = 'all') {
   const cfg = PRODUCT_CONFIG[productKey];
   if (!cfg || cfg.mode === 'dynamic_plans') return [];
+  const groupFilters = new Set(['personal', 'team', 'monthly', 'annual', 'standard', 'large', 'standalone', 'discount', 'family', 'premier']);
   const cols = [];
   for (const plan of cfg.plans) {
-    if (filterKey === 'personal' && plan.group !== 'personal') continue;
-    if (filterKey === 'team' && plan.group !== 'team') continue;
-    if (filterKey === 'monthly' && plan.group !== 'monthly') continue;
-    if (filterKey === 'annual' && plan.group !== 'annual') continue;
+    if (groupFilters.has(filterKey) && plan.group !== filterKey) continue;
     for (const ch of plan.channels) {
       if (filterKey === 'web' && ch !== 'web') continue;
       if (filterKey === 'apple' && ch !== 'apple') continue;
@@ -159,7 +223,7 @@ export function buildColumns(productKey, filterKey = 'all') {
         badgeClass: plan.badgeClass,
         period: plan.period || 'month',
         source: ch,
-        sourceLabel: ch === 'web' ? '官网' : 'App Store',
+        sourceLabel: cfg.webOnly ? '官网月付' : ch === 'web' ? '官网' : 'App Store',
       });
     }
   }
@@ -507,10 +571,11 @@ function renderHeaderAndStats(prod) {
     btn.setAttribute('aria-pressed', String(active));
   });
 
+  const isWebOnly = Boolean(cfg.webOnly);
   const minSec = document.getElementById('minimumSection');
   if (minSec) minSec.hidden = isDynamic;
   const appleItem = document.getElementById('appleUpdatedItem');
-  if (appleItem) appleItem.hidden = isDynamic;
+  if (appleItem) appleItem.hidden = isDynamic || isWebOnly;
   const hideSuspectUi = isDynamic || Boolean(cfg.disableSuspectGuard);
   const suspectStat = document.getElementById('suspectStatItem');
   if (suspectStat) suspectStat.hidden = hideSuspectUi;
@@ -525,7 +590,15 @@ function renderHeaderAndStats(prod) {
   const suspectOnlyLabel = document.getElementById('suspectOnlyLabel');
   if (suspectOnlyLabel) suspectOnlyLabel.hidden = hideSuspectUi;
   const validStatLabel = document.getElementById('validStatLabel');
-  if (validStatLabel) validStatLabel.textContent = isDynamic ? '含月付地区' : cfg.disableSuspectGuard ? '含有效价格地区' : '含有效月价地区';
+  if (validStatLabel) {
+    validStatLabel.textContent = isDynamic
+      ? '含月付地区'
+      : cfg.key === 'apple_one'
+      ? '主表有效开放地区'
+      : cfg.disableSuspectGuard
+      ? '含有效价格地区'
+      : '含有效月价地区';
+  }
   const searchInput = document.getElementById('searchInput');
   if (searchInput) searchInput.placeholder = isDynamic ? '搜索国家 / 代码 / 套餐' : '搜索国家 / 代码';
   const footnoteEl = document.getElementById('tableFootnote');
@@ -540,6 +613,12 @@ function renderHeaderAndStats(prod) {
         : `${cfg.title} 各地区月付分档（由低到高）`
       : cfg.key === 'x_subscription'
       ? 'The X Subscription 各地区 5 档价格'
+      : cfg.key === 'icloud_plus'
+      ? 'iCloud+ 各地区全容量月费（5 档）'
+      : cfg.key === 'apple_music'
+      ? 'Apple Music 独立家庭 vs iCloud+ 优惠加购月费'
+      : cfg.key === 'apple_one'
+      ? 'Apple One 家庭（Family）与高级（Premier）各地区月费'
       : '各地区订阅月价';
   }
 
@@ -661,7 +740,10 @@ function renderFilterPills() {
 }
 
 function renderMinimumGrid(prod, cols) {
+  const cfg = PRODUCT_CONFIG[state.activeProduct];
   const grid = document.getElementById('minimumGrid');
+  grid.classList.toggle('cols-5', cols.length === 5);
+  grid.classList.toggle('cols-2', cols.length === 2);
   const mins = minimumPricesForProduct(prod, cols, state.fx);
   grid.innerHTML = mins.map(({ column, winner }) => {
     const toneClass = column.badgeClass === 'tier-purple' ? 'purple' : column.badgeClass === 'tier-team' ? 'teal' : '';
@@ -679,6 +761,9 @@ function renderMinimumGrid(prod, cols) {
     if (state.activeProduct === 'chatgpt' && column.source === 'web' && (cell.tax === 'inclusive' || cell.taxInclusive)) {
       tags.push(`<span class="card-tag tax">含税</span>`);
     }
+    if (cell.regionalFallback) {
+      tags.push(`<span class="card-tag">区域参考</span>`);
+    }
     return `<button type="button" class="minimum-card ${toneClass} ${selected}" data-sort-col="${column.key}">
       <div class="card-heading"><span>${escapeHTML(column.planLabel)}</span><span class="source-label">${escapeHTML(column.sourceLabel)}</span></div>
       <div class="minimum-country">${escapeHTML(country.flag || '')} ${escapeHTML(country.name)} (${escapeHTML(country.code)})</div>
@@ -695,7 +780,9 @@ function renderMinimumGrid(prod, cols) {
       renderAll();
     });
   });
-  document.getElementById('minimumSubtle').textContent = `按欧元比较 · 当前显示 ${cols.length} 个购买渠道卡片`;
+  document.getElementById('minimumSubtle').textContent = cfg.webOnly
+    ? `按欧元升序 · 共 ${cols.length} 个档位，点击卡片直接排序`
+    : `按欧元比较 · 当前显示 ${cols.length} 个购买渠道卡片`;
 }
 
 function buildTableHeader(cols) {
@@ -705,8 +792,12 @@ function buildTableHeader(cols) {
     ? 'wide-chatgpt'
     : state.activeProduct === 'x_subscription' && cols.length >= 8
     ? 'wide-xsub'
+    : state.activeProduct === 'icloud_plus' && cols.length >= 5
+    ? 'compact-icloud'
     : state.activeProduct === 'google_ultra' && cols.length === 4
     ? 'compact-ultra'
+    : cols.length <= 2
+    ? 'compact-two'
     : 'filtered-narrow';
 
   const cfg = PRODUCT_CONFIG[state.activeProduct];
@@ -788,6 +879,9 @@ function renderCellHtml(row, col, idx, cols) {
     }
     if (state.activeProduct === 'chatgpt' && col.source === 'web' && (cell.tax === 'inclusive' || cell.taxInclusive)) {
       badges.push(`<span class="cell-badge badge-tax">含税</span>`);
+    }
+    if (cell.regionalFallback) {
+      badges.push(`<span class="cell-badge badge-regional">区域参考</span>`);
     }
 
     let sourceTag = '';
@@ -879,12 +973,40 @@ function renderTable(prod, cols) {
     `显示 ${sortedRows.length} / ${allRows.length} 个地区（${PRODUCT_CONFIG[state.activeProduct].title}` +
     `${sortCol ? ` · 已按「${sortCol.planLabel} · ${sortCol.sourceLabel}」欧元升序` : ' · 按地区代码排序'}）`;
 
-  document.getElementById('excludedSummary').textContent = `双渠道均确认不支持的地区（${excluded.length}）`;
-  document.getElementById('excludedList').textContent = excluded.length
-    ? excluded.map((r) => `${r.flag || ''} ${r.name} (${r.code})`).join('、')
-    : '暂无确认双渠道均不支持的地区。';
+  const cfg = PRODUCT_CONFIG[state.activeProduct];
   const excludedPanel = document.getElementById('excludedPanel');
-  if (excludedPanel) excludedPanel.hidden = false;
+  const excludedSummaryEl = document.getElementById('excludedSummary');
+  const excludedListEl = document.getElementById('excludedList');
+  if (cfg.key === 'apple_one') {
+    const noPage = excluded.filter((r) => r.excludeCategory === 'no_web_page');
+    const existingOnly = excluded.filter((r) => r.excludeCategory === 'existing_only');
+    const others = excluded.filter((r) => r.excludeCategory !== 'no_web_page' && r.excludeCategory !== 'existing_only');
+    excludedSummaryEl.textContent = `未入主表地区（${excluded.length}：3 轮重试确认无官网页 ${noPage.length} + 已停售新开仅限老用户续订 ${existingOnly.length}）`;
+    const parts = [];
+    if (noPage.length) {
+      parts.push(`<div class="excluded-group"><strong>经 3 轮直连重试确认无官网价格页（${noPage.length} 区，404 / 跳转支持页）：</strong>${escapeHTML(noPage.map((r) => `${r.flag || ''} ${r.name} (${r.code})`).join('、'))}</div>`);
+    }
+    if (existingOnly.length) {
+      parts.push(`<div class="excluded-group"><strong>官方已对新用户停售 Apple One、仅限老用户续订（${existingOnly.length} 区）：</strong>${escapeHTML(existingOnly.map((r) => `${r.flag || ''} ${r.name} (${r.code})`).join('、'))}</div>`);
+    }
+    if (others.length) {
+      parts.push(`<div class="excluded-group"><strong>其他未纳入地区（${others.length}）：</strong>${escapeHTML(others.map((r) => `${r.flag || ''} ${r.name} (${r.code})`).join('、'))}</div>`);
+    }
+    excludedListEl.innerHTML = parts.join('') || '暂无未纳入主表的地区。';
+    if (excludedPanel) excludedPanel.hidden = excluded.length === 0;
+  } else if (cfg.webOnly) {
+    excludedSummaryEl.textContent = `${cfg.title} 官方暂不支持的地区（${excluded.length}）`;
+    excludedListEl.textContent = excluded.length
+      ? excluded.map((r) => `${r.flag || ''} ${r.name} (${r.code})`).join('、')
+      : '全部官方地区均已收录。';
+    if (excludedPanel) excludedPanel.hidden = excluded.length === 0;
+  } else {
+    excludedSummaryEl.textContent = `双渠道均确认不支持的地区（${excluded.length}）`;
+    excludedListEl.textContent = excluded.length
+      ? excluded.map((r) => `${r.flag || ''} ${r.name} (${r.code})`).join('、')
+      : '暂无确认双渠道均不支持的地区。';
+    if (excludedPanel) excludedPanel.hidden = false;
+  }
 
   tbody.querySelectorAll('.price-button').forEach((btn) => {
     btn.addEventListener('click', () => {
@@ -1187,6 +1309,18 @@ function openDetailDialog(countryCode, channel, planKey) {
       extraFieldsHtml += `<dt>官方 SKU</dt><dd>${escapeHTML(cell.evidence.skuId)}</dd>`;
     }
   }
+  if (cell.taxNote) {
+    extraFieldsHtml += `<dt>计税与官方说明</dt><dd>${escapeHTML(cell.taxNote)}</dd>`;
+  }
+  if (cell.regionalFallback) {
+    extraFieldsHtml += `<dt>价格口径</dt><dd>拉美/加勒比区域页起步参考价（脚注未单独点名该国）</dd>`;
+  }
+  if (cell.eligibilityNote) {
+    extraFieldsHtml += `<dt>适用条件与权益</dt><dd>${escapeHTML(cell.eligibilityNote)}</dd>`;
+  }
+  if (cell.sourceText) {
+    extraFieldsHtml += `<dt>官方原文摘录</dt><dd>${escapeHTML(cell.sourceText)}</dd>`;
+  }
   if (cell.appName) {
     extraFieldsHtml += `<dt>来源 App</dt><dd>${escapeHTML(cell.appName)} (ID ${escapeHTML(cell.appId || '—')})</dd>`;
   }
@@ -1374,12 +1508,16 @@ function renderAdminBody() {
       <form id="dispatchRefreshForm" class="form-grid">
         <label class="form-field">产品
           <select name="product">
-            <option value="all">全部（ChatGPT + Google + Disney+ + Netflix + X）</option>
+            <option value="all">全部（ChatGPT + Google + Disney+ + Netflix + X + Apple 三页）</option>
             <option value="chatgpt">仅 ChatGPT（7 档）</option>
             <option value="google_ultra">仅 Google AI Ultra（2 档）</option>
             <option value="disney_plus">仅 Disney+（官网直连，零代理）</option>
             <option value="netflix">仅 Netflix（官网直连，零代理）</option>
             <option value="x_subscription">仅 The X Subscription（官方目录直连，零代理）</option>
+            <option value="apple_services">Apple 三页全刷（iCloud+ / Music 家庭 / Apple One，零代理）</option>
+            <option value="icloud_plus">仅 iCloud+（5 档，零代理）</option>
+            <option value="apple_music">仅 Apple Music 家庭（独立 + 加购，零代理）</option>
+            <option value="apple_one">仅 Apple One（家庭 + 高级，零代理）</option>
           </select>
         </label>
         <label class="form-field">渠道范围
@@ -1533,6 +1671,22 @@ async function boot() {
     state.sort = 'tier-0';
   }
 
+  window.addEventListener('hashchange', () => {
+    const next = productFromHash();
+    if (next === state.activeProduct) return;
+    state.activeProduct = next;
+    if (isDynamicPlansProduct(next)) {
+      state.tierFilter = 'by_region';
+      state.sort = 'tier-0';
+    } else {
+      state.tierFilter = 'all';
+      state.sort = null;
+    }
+    const scrollBox = document.getElementById('priceTableScroll');
+    if (scrollBox) scrollBox.scrollLeft = 0;
+    renderAll();
+  });
+
   document.querySelectorAll('.product-tab').forEach((btn) => {
     btn.addEventListener('click', () => {
       const next = btn.dataset.product;
@@ -1548,7 +1702,13 @@ async function boot() {
       const scrollBox = document.getElementById('priceTableScroll');
       if (scrollBox) scrollBox.scrollLeft = 0;
       const nextHash =
-        next === 'x_subscription'
+        next === 'icloud_plus'
+          ? '#icloud-plus'
+          : next === 'apple_music'
+          ? '#apple-music'
+          : next === 'apple_one'
+          ? '#apple-one'
+          : next === 'x_subscription'
           ? '#x-subscription'
           : next === 'netflix'
           ? '#netflix'

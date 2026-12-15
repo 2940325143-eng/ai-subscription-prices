@@ -301,6 +301,67 @@ def main() -> int:
                     page.locator("#closeDetailsBtn").click()
                     page.locator("#searchInput").fill("")
 
+                # Switch to iCloud+ tab (5 tiers, webOnly -> AppStore freshness hidden)
+                page.locator("#tabIcloudPlus").click()
+                page.wait_for_selector("text=iCloud+ 各地区全容量月费（5 档）")
+                assert not page.evaluate("document.documentElement.scrollWidth > window.innerWidth"), f"iCloud+ overflow at {vp}"
+                assert page.locator("#minimumSection").is_visible(), f"#minimumSection must be visible on iCloud+ at {vp}"
+                assert not page.locator("#appleUpdatedItem").is_visible(), f"#appleUpdatedItem must be hidden on iCloud+ at {vp}"
+                assert page.locator("#minimumGrid .minimum-card").count() == 5, f"Expected 5 iCloud+ min cards at {vp}"
+                assert page.locator("#tableHead th.channel-head").count() == 5, f"Expected 5 iCloud+ columns at {vp}"
+                page.get_by_role("button", name="大容量（6TB / 12TB）").click()
+                assert page.locator("#tableHead th.channel-head").count() == 2
+                page.get_by_role("button", name="全部 5 档").click()
+                assert page.locator("#tableHead th.channel-head").count() == 5
+                if vp["width"] == 1440:
+                    page.locator("#searchInput").fill("德国")
+                    page.locator('button.price-button[data-country="DE"][data-channel="web"][data-plan="gb200"]').click()
+                    ic_detail = page.locator("#detailBody").inner_text()
+                    assert "2.99" in ic_detail and "108047" in ic_detail and "计税与官方说明" in ic_detail
+                    page.locator("#closeDetailsBtn").click()
+                    page.locator("#searchInput").fill("")
+
+                # Switch to Apple Music Family tab (standalone 76 + iCloud+ discount 96)
+                page.locator("#tabAppleMusic").click()
+                page.wait_for_selector("text=Apple Music 独立家庭 vs iCloud+ 优惠加购月费")
+                assert not page.evaluate("document.documentElement.scrollWidth > window.innerWidth"), f"Apple Music overflow at {vp}"
+                assert page.locator("#minimumSection").is_visible()
+                assert not page.locator("#appleUpdatedItem").is_visible()
+                assert page.locator("#minimumGrid .minimum-card").count() == 2
+                assert page.locator("#tableHead th.channel-head").count() == 2
+                if vp["width"] == 1440:
+                    page.locator("#searchInput").fill("牙买加")
+                    jm_text = page.locator("#tableBody").inner_text()
+                    assert "11.49" in jm_text and "区域参考" in jm_text, f"JM regional reference badge missing: {jm_text}"
+                    page.locator("#searchInput").fill("印度")
+                    page.locator('button.price-button[data-country="IN"][data-channel="web"][data-plan="icloudMusicFamily"]').click()
+                    am_detail = page.locator("#detailBody").inner_text()
+                    assert "145.00" in am_detail and "iCloud+" in am_detail
+                    page.locator("#closeDetailsBtn").click()
+                    page.locator("#searchInput").fill("")
+
+                # Switch to Apple One tab (30 priced open regions, 16 Premier, 13 confirmed no-page + 59 existing-only excluded)
+                page.locator("#tabAppleOne").click()
+                page.wait_for_selector("text=Apple One 家庭（Family）与高级（Premier）各地区月费")
+                assert not page.evaluate("document.documentElement.scrollWidth > window.innerWidth"), f"Apple One overflow at {vp}"
+                assert page.locator("#minimumSection").is_visible()
+                assert not page.locator("#appleUpdatedItem").is_visible()
+                assert page.locator("#minimumGrid .minimum-card").count() == 2
+                assert page.locator("#tableHead th.channel-head").count() == 2
+                assert page.locator("#tableBody tr").count() == 30, f"Expected 30 Apple One rows at {vp}"
+                ex_summary = page.locator("#excludedSummary").inner_text()
+                assert "13" in ex_summary and "59" in ex_summary, f"Unexpected Apple One excluded summary: {ex_summary}"
+                if vp["width"] == 1440:
+                    page.locator("#searchInput").fill("日本")
+                    jp_text = page.locator("#tableBody").inner_text()
+                    assert "2,500" in jp_text and "不支持" in jp_text, f"JP Apple One row unexpected: {jp_text}"
+                    page.locator("#searchInput").fill("美国")
+                    page.locator('button.price-button[data-country="US"][data-channel="web"][data-plan="onePremier"]').click()
+                    ao_detail = page.locator("#detailBody").inner_text()
+                    assert "39.95" in ao_detail and "2 TB" in ao_detail
+                    page.locator("#closeDetailsBtn").click()
+                    page.locator("#searchInput").fill("")
+
                 page.close()
             browser.close()
     finally:
@@ -311,7 +372,7 @@ def main() -> int:
     unexpected_console = [m for m in console_errors if "401" not in m]
     assert not unexpected_console, f"Unexpected console errors: {unexpected_console}"
     assert not page_errors, f"Uncaught page errors: {page_errors}"
-    print("PLAYWRIGHT QA PASSED: 1440px, 903px, 390px viewports, ChatGPT, Google Ultra, Disney+, Netflix & X Subscription.")
+    print("PLAYWRIGHT QA PASSED: 1440px, 903px, 390px viewports across all 8 tabs.")
     return 0
 
 

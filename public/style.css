@@ -97,6 +97,9 @@ h2 { font-size: 19px; letter-spacing: -.3px; }
 .tab-badge-teal { background: var(--teal-bg); color: var(--teal); }
 .tab-badge-red { background: #fdecec; color: #b91c1c; }
 .tab-badge-dark { background: #eaeef5; color: #2d384b; }
+.tab-badge-sky { background: #e6f4fe; color: #0369a1; }
+.tab-badge-pink { background: #fce7f3; color: #be185d; }
+.tab-badge-slate { background: #eef2ff; color: #3730a3; }
 
 .coverage-strip {
   display: flex; align-items: center; gap: 26px; border-top: 1px solid var(--line);
@@ -111,6 +114,9 @@ h2 { font-size: 19px; letter-spacing: -.3px; }
 .section-heading { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; margin-bottom: 14px; }
 .subtle { font-size: 11px; color: #7b8799; }
 .minimum-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.minimum-grid.cols-5 { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.minimum-grid.cols-5 .minimum-card { padding: 14px 14px; }
+.minimum-grid.cols-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .minimum-card {
   border: 1px solid var(--line); background: #fff; border-radius: 13px; padding: 16px 18px;
   text-align: left; color: var(--ink); min-height: 138px; position: relative; overflow: hidden; width: 100%;
@@ -124,8 +130,8 @@ h2 { font-size: 19px; letter-spacing: -.3px; }
 }
 .minimum-card.purple:before { background: #ab8cd6; }
 .minimum-card.teal:before { background: #369e8e; }
-.minimum-card .card-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 11px; font-weight: 600; color: #5b6982; }
-.minimum-card .source-label { font-size: 10px; color: #919cad; font-weight: 500; }
+.minimum-card .card-heading { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 11px; font-weight: 600; color: #5b6982; }
+.minimum-card .source-label { font-size: 10px; color: #919cad; font-weight: 500; white-space: nowrap; flex-shrink: 0; }
 .minimum-card .minimum-country { margin-top: 14px; font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .minimum-card .minimum-local { margin-top: 6px; font-size: 20px; font-weight: 600; letter-spacing: -.5px; font-variant-numeric: tabular-nums; }
 .minimum-card .minimum-eur { font-size: 11px; color: #72829a; margin-top: 4px; font-variant-numeric: tabular-nums; }
@@ -198,6 +204,8 @@ table { width: 100%; border-collapse: separate; border-spacing: 0; }
 table.wide-chatgpt { min-width: 1180px; }
 table.wide-xsub { min-width: 1080px; }
 table.compact-ultra { min-width: 720px; }
+table.compact-icloud { min-width: 780px; }
+table.compact-two { min-width: 520px; }
 table.filtered-narrow { min-width: 600px; }
 table.disney-matrix { width: max-content; min-width: 100%; }
 table.disney-matrix.compact-dynamic { width: 100%; min-width: 680px; }
@@ -313,6 +321,7 @@ tbody tr:hover .price-cell.sorted { background: #edf4ff; }
 .badge-override { background: var(--teal-bg); color: var(--teal); border: 1px solid var(--teal-border); }
 .badge-tax { background: #e8f1ff; color: #245ea8; border: 1px solid #c2dafc; }
 .badge-bundle { background: #f0e8fb; color: #6b4fa3; border: 1px solid #dfd0f7; }
+.badge-regional { background: #fff7ed; color: #b45309; border: 1px solid #fed7aa; }
 
 .disney-plan-cell { padding: 0 4px; text-align: left; min-width: 158px; max-width: 196px; border-left: 1px solid #edf1f6; }
 .disney-plan-cell.sorted { background: #f4f8ff; }
@@ -355,6 +364,9 @@ tbody tr:hover .disney-flat-num-cell.sorted { background: #edf4ff; }
 .excluded-panel { margin-top: 14px; }
 summary { cursor: pointer; font-size: 11px; font-weight: 600; color: #68768c; line-height: 1.8; }
 .excluded-panel > div { font-size: 11px; color: #8f9cb0; line-height: 2; padding: 10px 0; }
+.excluded-group { margin-bottom: 10px; }
+.excluded-group:last-child { margin-bottom: 0; }
+.excluded-group strong { color: #54647c; font-weight: 600; }
 
 .page-footer {
   display: flex; justify-content: space-between; gap: 24px; border-top: 1px solid var(--line);
@@ -428,7 +440,7 @@ summary { cursor: pointer; font-size: 11px; font-weight: 600; color: #68768c; li
 
 @media (max-width: 1150px) {
   .page-shell { width: calc(100% - 32px); }
-  .minimum-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .minimum-grid, .minimum-grid.cols-5 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .table-toolbar { align-items: stretch; }
   .table-controls { align-items: flex-start; width: 100%; }
   .tier-filters, .toggle-filters { justify-content: flex-start; }

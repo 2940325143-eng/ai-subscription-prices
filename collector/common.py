@@ -123,6 +123,10 @@ def normalize_fx(payload: dict) -> dict:
         raise ValueError("Incomplete official exchange rates")
     latest_date = max(r["date"] for r in rates.values() if r["date"])
     rates["EUR"]["date"] = latest_date
+    # Bulgaria adopted EUR on 2026-01-01 at the irrevocable EU Council fixed rate (1 EUR = 1.95583 BGN).
+    # Keep BGN available when Apple pricing pages still list legacy BGN amounts.
+    if "BGN" not in rates:
+        rates["BGN"] = {"rate": 1.95583, "date": latest_date}
     return {
         "rates": rates,
         "sourceUrl": FX_URL,

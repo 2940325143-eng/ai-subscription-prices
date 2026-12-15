@@ -168,6 +168,19 @@ test('authenticated refresh dispatches GitHub Actions workflow and validates inp
   assert.equal(xRes.status, 202);
   const xBody = JSON.parse(dispatchedCalls[3].init.body);
   assert.deepEqual(xBody.inputs, { product: 'x_subscription', scope: 'all', mode: 'full', countries: '' });
+
+  for (const appleProd of ['icloud_plus', 'apple_music', 'apple_one', 'apple_services']) {
+    const apRes = await handleApiRequest(
+      new Request('https://example.com/api/admin/refresh', {
+        method: 'POST',
+        headers: { cookie, 'content-type': 'application/json' },
+        body: JSON.stringify({ product: appleProd, scope: 'web', mode: 'full', countries: '' }),
+      }),
+      ENV,
+      { fetch: mockFetch },
+    );
+    assert.equal(apRes.status, 202);
+  }
 });
 
 test('admin status returns GitHub secret presence metadata only and never leaks values', async () => {
@@ -294,4 +307,5 @@ test('normalizeBankOfItalyRates builds valid EUR rate map', () => {
   assert.equal(out.referenceDate, '2026-11-20');
   assert.equal(out.rates.EUR.rate, 1);
   assert.equal(out.rates.USD.rate, 1.1);
+  assert.equal(out.rates.BGN.rate, 1.95583);
 });

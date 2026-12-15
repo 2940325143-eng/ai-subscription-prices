@@ -7,7 +7,16 @@ import copy
 import sys
 import threading
 
-from collector import chatgpt_apple, chatgpt_web, disney_web, google_apple, google_web, netflix_web, x_subscription_direct
+from collector import (
+    apple_services_web,
+    chatgpt_apple,
+    chatgpt_web,
+    disney_web,
+    google_apple,
+    google_web,
+    netflix_web,
+    x_subscription_direct,
+)
 from collector.common import (
     DATA_DIR,
     fetch_bank_of_italy_fx,
@@ -29,8 +38,25 @@ from collector.publisher import (
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description="Collect ChatGPT, Google AI Ultra, Disney+, Netflix & X Subscription global prices.")
-    parser.add_argument("--product", choices=("all", "chatgpt", "google_ultra", "disney_plus", "netflix", "x_subscription"), default="all")
+    parser = argparse.ArgumentParser(
+        description="Collect ChatGPT, Google AI Ultra, Disney+, Netflix, X Subscription & Apple services global prices."
+    )
+    parser.add_argument(
+        "--product",
+        choices=(
+            "all",
+            "chatgpt",
+            "google_ultra",
+            "disney_plus",
+            "netflix",
+            "x_subscription",
+            "icloud_plus",
+            "apple_music",
+            "apple_one",
+            "apple_services",
+        ),
+        default="all",
+    )
     parser.add_argument("--scope", choices=("apple", "web", "all"), default="apple")
     parser.add_argument("--mode", choices=("full", "retry"), default="full")
     parser.add_argument("--countries", default="", help="Comma-separated ISO alpha-2 country codes")
@@ -79,7 +105,7 @@ def run_collection(args: argparse.Namespace) -> int:
         "chatgpt": copy.deepcopy(existing["products"]["chatgpt"]),
         "google_ultra": copy.deepcopy(existing["products"]["google_ultra"]),
     }
-    for extra_key in ("disney_plus", "netflix", "x_subscription"):
+    for extra_key in ("disney_plus", "netflix", "x_subscription", "icloud_plus", "apple_music", "apple_one"):
         if isinstance(existing["products"].get(extra_key), dict):
             products_out[extra_key] = copy.deepcopy(existing["products"][extra_key])
 
@@ -88,6 +114,11 @@ def run_collection(args: argparse.Namespace) -> int:
     do_disney = args.product in {"all", "disney_plus"}
     do_netflix = args.product in {"all", "netflix"}
     do_x_sub = args.product in {"all", "x_subscription"}
+    selected_apple_services: set[str] = set()
+    if args.product in {"all", "apple_services"}:
+        selected_apple_services = {"icloud_plus", "apple_music", "apple_one"}
+    elif args.product in {"icloud_plus", "apple_music", "apple_one"}:
+        selected_apple_services = {args.product}
     do_apple = args.scope in {"apple", "all"}
     do_web = args.scope in {"web", "all"}
 
@@ -263,6 +294,35 @@ def run_collection(args: argparse.Namespace) -> int:
             emit=emit,
         )
 
+    # Apple iCloud+ / Apple Music Family / Apple One direct web collection (zero residential proxy traffic)
+    if selected_apple_services:
+        merged_entries_ap: dict[str, dict] = {}
+        for pk in ("chatgpt", "google_ultra", "disney_plus", "netflix", "x_subscription"):
+            prod_doc = products_out.get(pk) or {}
+            for r in prod_doc.get("countries", []):
+                code = str(r.get("code") or "").upper()
+                if not code:
+                    continue
+                if code not in merged_entries_ap:
+                    merged_entries_ap[code] = {
+                        "code": code,
+                        "name": r.get("name") or code,
+                        "nameEn": r.get("nameEn") or r.get("name") or code,
+                        "flag": r.get("flag") or "",
+                    }
+                elif not merged_entries_ap[code].get("nameEn") and r.get("nameEn"):
+                    merged_entries_ap[code]["nameEn"] = r["nameEn"]
+        collected_ap = apple_services_web.collect_all(
+            country_entries=list(merged_entries_ap.values()),
+            existing_products={k: products_out.get(k) for k in ("icloud_plus", "apple_music", "apple_one") if products_out.get(k)},
+            selected_products=selected_apple_services,
+            target_countries=target_filter or None,
+            workers=max(1, min(10, args.workers)),
+            emit=emit,
+        )
+        for k, v in collected_ap.items():
+            products_out[k] = v
+
     ledger = load_ledger(LEDGER_PATH)
     overrides = load_overrides(OVERRIDES_PATH)
     update_ledger_for = set()
@@ -283,12 +343,18 @@ def run_collection(args: argparse.Namespace) -> int:
     disney_summary = (snapshot["products"].get("disney_plus") or {}).get("summary") or {}
     netflix_summary = (snapshot["products"].get("netflix") or {}).get("summary") or {}
     x_summary = (snapshot["products"].get("x_subscription") or {}).get("summary") or {}
+    ic_summary = (snapshot["products"].get("icloud_plus") or {}).get("summary") or {}
+    am_summary = (snapshot["products"].get("apple_music") or {}).get("summary") or {}
+    ao_summary = (snapshot["products"].get("apple_one") or {}).get("summary") or {}
     emit(
         f"发布完成：ChatGPT 有效 {snapshot['products']['chatgpt']['summary']['validRegions']} 区，"
         f"Google Ultra 有效 {snapshot['products']['google_ultra']['summary']['validRegions']} 区，"
         f"Disney+ 有效 {disney_summary.get('validRegions', 0)} 区（{disney_summary.get('totalPlans', 0)} 个月付套餐），"
         f"Netflix 有效 {netflix_summary.get('validRegions', 0)} 区（{netflix_summary.get('totalPlans', 0)} 个月付套餐），"
-        f"X Subscription 有效 {x_summary.get('validRegions', 0)} 区"
+        f"X Subscription 有效 {x_summary.get('validRegions', 0)} 区，"
+        f"iCloud+ 有效 {ic_summary.get('validRegions', 0)} 区，"
+        f"Apple Music 家庭有效 {am_summary.get('validRegions', 0)} 区，"
+        f"Apple One 有效 {ao_summary.get('validRegions', 0)} 区"
     )
     return 0
 
