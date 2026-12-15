@@ -2,16 +2,20 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
+  DEFAULT_DISPLAY_CURRENCY,
   PRODUCT_CONFIG,
   applyOverridesAndGuardToProduct,
   buildColumns,
+  convertedAmountFromPrice,
   flattenDisneyPlansAscending,
+  formatConverted,
   formatDisneyMoney,
   formatEuro,
   formatFxUpdatedDisplay,
   formatProductFreshness,
   formatTime,
   minimumPricesForProduct,
+  normalizeDisplayCurrency,
   productFromHash,
   sortDisneyCountriesByTier,
 } from '../public/app.js';
@@ -325,4 +329,35 @@ test('flattenDisneyPlansAscending and sortDisneyCountriesByTier sort strictly by
   assert.equal(formatDisneyMoney(59000, 'IDR'), 'IDR 59,000');
   assert.equal(formatDisneyMoney(9999, 'IQD'), 'IQD 9,999');
   assert.equal(formatDisneyMoney(12.49, 'USD'), 'USD 12.49');
+});
+
+test('display currency defaults to CNY and converts accurately across CNY, HKD, and EUR', () => {
+  assert.equal(DEFAULT_DISPLAY_CURRENCY, 'CNY');
+  assert.equal(normalizeDisplayCurrency(''), 'CNY');
+  assert.equal(normalizeDisplayCurrency('unknown'), 'CNY');
+  assert.equal(normalizeDisplayCurrency('hkd'), 'HKD');
+  assert.equal(normalizeDisplayCurrency('EUR'), 'EUR');
+
+  const fx = {
+    rates: {
+      EUR: { rate: 1 },
+      CNY: { rate: 7.2 },
+      HKD: { rate: 8.4 },
+      USD: { rate: 1.08 },
+    },
+  };
+  // Exact identity when source === target (no float rounding drift)
+  assert.equal(convertedAmountFromPrice(20, 'CNY', fx, 'CNY'), 20);
+  assert.equal(convertedAmountFromPrice(128, 'HKD', fx, 'HKD'), 128);
+  assert.equal(convertedAmountFromPrice(2.99, 'EUR', fx, 'EUR'), 2.99);
+
+  // Cross-currency via EUR pivot: USD 10.80 -> EUR 10.00 -> CNY 72.00 / HKD 84.00
+  assert.ok(Math.abs(convertedAmountFromPrice(10.8, 'USD', fx, 'EUR') - 10) < 1e-9);
+  assert.ok(Math.abs(convertedAmountFromPrice(10.8, 'USD', fx, 'CNY') - 72) < 1e-9);
+  assert.ok(Math.abs(convertedAmountFromPrice(10.8, 'USD', fx, 'HKD') - 84) < 1e-9);
+
+  assert.equal(formatConverted(64.9, 'month', 'CNY'), '≈ ¥64.90 / 月');
+  assert.equal(formatConverted(1234.5, 'year', 'HKD'), '≈ HK$1,234.50 / 年');
+  assert.equal(formatConverted(9.02, 'month', 'EUR'), '≈ €9.02 / 月');
+  assert.equal(formatConverted(null, 'month', 'CNY'), '待更新汇率');
 });

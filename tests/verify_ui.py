@@ -57,6 +57,22 @@ def main() -> int:
                 overflow = page.evaluate("document.documentElement.scrollWidth > window.innerWidth")
                 assert not overflow, f"ChatGPT viewport {vp} horizontal overflow detected"
 
+                # Verify display currency switcher defaults to CNY (¥) and toggles cleanly to HKD / EUR / CNY
+                assert page.locator("#currencyCnyBtn").get_attribute("aria-pressed") == "true", f"Default currency must be CNY at {vp}"
+                assert "¥" in page.locator("#minimumGrid").inner_text(), f"Default CNY symbol ¥ missing in #minimumGrid at {vp}"
+                assert "按人民币" in page.locator("#minimumSubtle").inner_text()
+                page.locator("#currencyHkdBtn").click()
+                assert page.locator("#currencyHkdBtn").get_attribute("aria-pressed") == "true"
+                assert "HK$" in page.locator("#minimumGrid").inner_text(), f"HKD symbol HK$ missing after toggle at {vp}"
+                assert "按港币" in page.locator("#minimumSubtle").inner_text()
+                page.locator("#currencyEurBtn").click()
+                assert page.locator("#currencyEurBtn").get_attribute("aria-pressed") == "true"
+                assert "€" in page.locator("#minimumGrid").inner_text(), f"EUR symbol € missing after toggle at {vp}"
+                assert "按欧元" in page.locator("#minimumSubtle").inner_text()
+                page.locator("#currencyCnyBtn").click()
+                assert page.locator("#currencyCnyBtn").get_attribute("aria-pressed") == "true"
+                assert "¥" in page.locator("#minimumGrid").inner_text()
+
                 # Verify unified freshness card across desktop and mobile
                 card = page.locator("#freshnessCard")
                 assert card.is_visible(), f"#freshnessCard not visible at {vp}"
@@ -202,7 +218,7 @@ def main() -> int:
                 page.locator("#searchInput").fill("美国")
                 us_euros = page.eval_on_selector_all(
                     "#tableBody tr:first-child td.disney-plan-cell .eur-price",
-                    "els => els.map(e => parseFloat((e.textContent.match(/€([0-9.]+)/) || [])[1]))",
+                    "els => els.map(e => parseFloat(((e.textContent.match(/(?:¥|HK\\$|€)([0-9,]+(?:\\.[0-9]+)?)/) || [])[1] || '').replace(/,/g, '')))",
                 )
                 assert len(us_euros) == 15, f"Expected 15 US Disney+ plans at {vp}, got {len(us_euros)}"
                 assert us_euros == sorted(us_euros), f"US Disney+ tiers not ascending at {vp}: {us_euros}"
@@ -213,14 +229,15 @@ def main() -> int:
                 page.wait_for_selector("table.disney-flat tbody tr.disney-flat-row")
                 overflow_flat = page.evaluate("document.documentElement.scrollWidth > window.innerWidth")
                 assert not overflow_flat, f"Disney+ all_asc viewport {vp} horizontal overflow detected"
+                assert "折算人民币 ↑" in page.locator("#tableHead").inner_text(), f"Expected 折算人民币 ↑ header at {vp}"
 
                 flat_count = page.locator("tbody tr.disney-flat-row").count()
                 assert flat_count >= 200, f"Expected >= 200 Disney+ monthly plans in global ascending view, got {flat_count}"
                 top20_euros = page.eval_on_selector_all(
                     "tbody tr.disney-flat-row td:last-child",
-                    "els => els.slice(0, 20).map(e => parseFloat((e.textContent.match(/€([0-9.]+)/) || [])[1]))",
+                    "els => els.slice(0, 20).map(e => parseFloat(((e.textContent.match(/(?:¥|HK\\$|€)([0-9,]+(?:\\.[0-9]+)?)/) || [])[1] || '').replace(/,/g, '')))",
                 )
-                assert len(top20_euros) == 20 and all(x > 0 for x in top20_euros), f"Invalid EUR values in global ascending view: {top20_euros}"
+                assert len(top20_euros) == 20 and all(x > 0 for x in top20_euros), f"Invalid converted values in global ascending view: {top20_euros}"
                 assert top20_euros == sorted(top20_euros), f"Global ascending list not sorted at {vp}: {top20_euros}"
 
                 if vp["width"] == 1440:
@@ -253,7 +270,7 @@ def main() -> int:
                 page.locator("#searchInput").fill("巴基斯坦")
                 pk_euros = page.eval_on_selector_all(
                     "#tableBody tr:first-child td.disney-plan-cell .eur-price",
-                    "els => els.map(e => parseFloat((e.textContent.match(/€([0-9.]+)/) || [])[1]))",
+                    "els => els.map(e => parseFloat(((e.textContent.match(/(?:¥|HK\\$|€)([0-9,]+(?:\\.[0-9]+)?)/) || [])[1] || '').replace(/,/g, '')))",
                 )
                 assert len(pk_euros) == 4 and pk_euros == sorted(pk_euros), f"PK Netflix tiers invalid at {vp}: {pk_euros}"
                 page.locator("#searchInput").fill("")
@@ -267,7 +284,7 @@ def main() -> int:
                 assert nf_flat_count >= 680, f"Expected >= 680 Netflix monthly plans in global ascending view, got {nf_flat_count}"
                 nf_top20 = page.eval_on_selector_all(
                     "tbody tr.disney-flat-row td:last-child",
-                    "els => els.slice(0, 20).map(e => parseFloat((e.textContent.match(/€([0-9.]+)/) || [])[1]))",
+                    "els => els.slice(0, 20).map(e => parseFloat(((e.textContent.match(/(?:¥|HK\\$|€)([0-9,]+(?:\\.[0-9]+)?)/) || [])[1] || '').replace(/,/g, '')))",
                 )
                 assert len(nf_top20) == 20 and nf_top20 == sorted(nf_top20), f"Netflix global ascending list not sorted at {vp}: {nf_top20}"
 

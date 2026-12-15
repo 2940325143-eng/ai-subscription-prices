@@ -47,7 +47,7 @@ export const PRODUCT_CONFIG = Object.freeze({
     mode: 'dynamic_plans',
     title: 'Disney+',
     eyebrow: 'OFFICIAL DISNEYPLUS.COM · MONTHLY ONLY',
-    description: '直连 disneyplus.com 官方定价帮助接口采集全球 101 个官方国家/地区含 Disney+ 月付套餐（含独立套餐与含 Disney+ 捆绑包），展示本地月付金额并按各区价格由低到高排列，支持全部套餐欧元升序筛选。',
+    description: '直连 disneyplus.com 官方定价帮助接口采集全球 101 个官方国家/地区含 Disney+ 月付套餐（含独立套餐与含 Disney+ 捆绑包），展示本地月付金额并按各区价格由低到高排列，支持全部套餐折算升序筛选。',
     footnote: '点击任意套餐查看官方说明、原始月付文本与已排除项（如 Extra Member、独立附加包、停售旧套餐与非 Disney+ 套餐）。所有价格直接采集自 disneyplus.com 官方定价帮助接口，零住宅代理消耗，每日 05:05 自动同步。',
     note: '',
     plans: Object.freeze([]),
@@ -61,7 +61,7 @@ export const PRODUCT_CONFIG = Object.freeze({
     mode: 'dynamic_plans',
     title: 'Netflix',
     eyebrow: 'OFFICIAL NETFLIX.COM · MONTHLY ONLY',
-    description: '直连 help.netflix.com 官方定价页采集全球 208 个有效国家/地区月付套餐（自动隔离 Extra Member 额外成员费与停售旧档），展示本地月付金额并按各区价格由低到高排列，支持全部套餐欧元升序筛选。',
+    description: '直连 help.netflix.com 官方定价页采集全球 208 个有效国家/地区月付套餐（自动隔离 Extra Member 额外成员费与停售旧档），展示本地月付金额并按各区价格由低到高排列，支持全部套餐折算升序筛选。',
     footnote: '点击任意套餐查看官方权益说明、原始月付文本与已排除项（如 Extra Member 额外成员费、已停售 Basic 档）。所有价格直接采集自 help.netflix.com 官方定价页，零住宅代理消耗，每日 05:05 自动同步。',
     note: '',
     plans: Object.freeze([]),
@@ -77,7 +77,7 @@ export const PRODUCT_CONFIG = Object.freeze({
     title: 'The X Subscription',
     eyebrow: 'OFFICIAL DIRECT CATALOG · WEB + APP STORE · NO TOP-10 LIMIT',
     description: '免住宅代理直连 xAI 官方计费目录（不依赖 Apple Top 10）采集全球 5 档订阅：Plus 月付、Premium 月付、Premium 年付（全年一次扣款总额）、Super 月付、Ultra 月付，官网与 App Store 共 10 列对比。',
-    note: '官网直连 STRIPE 目录（platform=1）；App Store 端 Plus 走 Grok Advanced Commerce（platform=3），Premium（月/年）、Super、Ultra 采用精确 APPLE_IAP（platform=6）目录价。Premium 年付为全年总价（≈ €xx / 年），不按月折算。',
+    note: '官网直连 STRIPE 目录（platform=1）；App Store 端 Plus 走 Grok Advanced Commerce（platform=3），Premium（月/年）、Super、Ultra 采用精确 APPLE_IAP（platform=6）目录价。Premium 年付为全年总价（按全年总额折算 / 年），不按月折算。',
     footnote: '点击任意价格格查看官方计费平台、计税口径与候选对比。云端通过 GitHub Encrypted Secret（X_SUBSCRIPTION_COOKIES_JSON）每日 05:05 零代理自动同步；若会话到期将自动保留上次有效数据。',
     plans: Object.freeze([
       { key: 'plus', label: 'Plus 月付', badge: 'Plus', badgeClass: '', channels: ['web', 'apple'], group: 'monthly', period: 'month' },
@@ -101,7 +101,7 @@ export const PRODUCT_CONFIG = Object.freeze({
     disableSuspectGuard: true,
     title: 'iCloud+',
     eyebrow: 'OFFICIAL APPLE SUPPORT 108047 · ZERO PROXY · MONTHLY ONLY',
-    description: '零住宅代理直连苹果官方支持页（support.apple.com/en-us/108047）采集全球 175 个国家/地区独立 iCloud+ 全部 5 个容量档位月费（50 GB / 200 GB / 2 TB / 6 TB / 12 TB），欧元区 20 国同步展开并实时折算欧元。',
+    description: '零住宅代理直连苹果官方支持页（support.apple.com/en-us/108047）采集全球 175 个国家/地区独立 iCloud+ 全部 5 个容量档位月费（50 GB / 200 GB / 2 TB / 6 TB / 12 TB），欧元区 20 国同步展开并支持人民币 / 港币 / 欧元实时折算。',
     note: '所有标价源自苹果官方 iCloud+ 全球定价表（含欧元区统一价），点击任意价格格可查看该国计税脚注（含税 / VAT / 美国州税）。每日北京时间 05:05 自动直连同步。',
     footnote: '点击任意价格格查看官方计税脚注（脚注 2/3/4/5）与来源原文。保加利亚 BGN 按欧盟不可撤销固定汇率（1 EUR = 1.95583 BGN）换算；俄罗斯 RUB 因意大利央行暂停挂牌，保留原始卢布标价。',
     plans: Object.freeze([
@@ -159,10 +159,28 @@ export const PRODUCT_CONFIG = Object.freeze({
   }),
 });
 
+export const DISPLAY_CURRENCIES = Object.freeze({
+  CNY: Object.freeze({ code: 'CNY', symbol: '¥', label: '人民币', shortLabel: '¥ 人民币' }),
+  HKD: Object.freeze({ code: 'HKD', symbol: 'HK$', label: '港币', shortLabel: 'HK$ 港币' }),
+  EUR: Object.freeze({ code: 'EUR', symbol: '€', label: '欧元', shortLabel: '€ 欧元' }),
+});
+export const DEFAULT_DISPLAY_CURRENCY = 'CNY';
+const DISPLAY_CURRENCY_STORAGE_KEY = 'ai_prices_display_currency';
+
+export function normalizeDisplayCurrency(code) {
+  const upper = String(code || '').trim().toUpperCase();
+  return Object.prototype.hasOwnProperty.call(DISPLAY_CURRENCIES, upper) ? upper : DEFAULT_DISPLAY_CURRENCY;
+}
+
+export function displayCurrencyMeta(code = state.displayCurrency) {
+  return DISPLAY_CURRENCIES[normalizeDisplayCurrency(code)];
+}
+
 export const state = {
   published: null,
   overrides: { schemaVersion: 1, updatedAt: null, entries: {} },
   fx: null,
+  displayCurrency: DEFAULT_DISPLAY_CURRENCY,
   activeProduct: 'chatgpt',
   tierFilter: 'all',
   sort: null,
@@ -349,13 +367,38 @@ export function cellEligibleForMinCard(cell) {
   );
 }
 
-export function euroAmount(cell, fx) {
-  if (!cellIsDisplayValid(cell)) return null;
-  const rate = fx?.rates?.[cell.currency]?.rate;
-  return typeof rate === 'number' && Number.isFinite(rate) && rate > 0 ? cell.amount / rate : null;
+export function convertedAmountFromPrice(amount, sourceCurrency, fx, targetCurrency = state.displayCurrency) {
+  if (typeof amount !== 'number' || !Number.isFinite(amount) || amount <= 0) return null;
+  const src = String(sourceCurrency || '').toUpperCase();
+  if (!/^[A-Z]{3}$/.test(src)) return null;
+  const target = normalizeDisplayCurrency(targetCurrency);
+  if (src === target) return amount;
+  const srcRate = fx?.rates?.[src]?.rate;
+  const dstRate = target === 'EUR' ? 1 : fx?.rates?.[target]?.rate;
+  if (
+    typeof srcRate !== 'number' ||
+    !Number.isFinite(srcRate) ||
+    srcRate <= 0 ||
+    typeof dstRate !== 'number' ||
+    !Number.isFinite(dstRate) ||
+    dstRate <= 0
+  ) {
+    return null;
+  }
+  return (amount / srcRate) * dstRate;
 }
 
-export function minimumPricesForProduct(prod, columns, fx) {
+export function euroAmount(cell, fx) {
+  if (!cellIsDisplayValid(cell)) return null;
+  return convertedAmountFromPrice(cell.amount, cell.currency, fx, 'EUR');
+}
+
+export function convertedAmount(cell, fx, targetCurrency = state.displayCurrency) {
+  if (!cellIsDisplayValid(cell)) return null;
+  return convertedAmountFromPrice(cell.amount, cell.currency, fx, targetCurrency);
+}
+
+export function minimumPricesForProduct(prod, columns, fx, targetCurrency = state.displayCurrency) {
   return columns.map((column) => {
     let winner = null;
     for (const country of prod?.countries || []) {
@@ -364,7 +407,7 @@ export function minimumPricesForProduct(prod, columns, fx) {
       if (!cellEligibleForMinCard(cell)) continue;
       const euro = euroAmount(cell, fx);
       if (euro !== null && (!winner || euro < winner.euro || (euro === winner.euro && country.code < winner.country.code))) {
-        winner = { country, cell, euro };
+        winner = { country, cell, euro, converted: convertedAmount(cell, fx, targetCurrency) };
       }
     }
     return { column, winner };
@@ -388,10 +431,12 @@ export function sortCountriesForColumn(countries, column, fx) {
 
 export function disneyPlanEuroAmount(plan, fx) {
   if (!plan || typeof plan.amount !== 'number' || !Number.isFinite(plan.amount) || plan.amount <= 0) return null;
-  const cur = String(plan.currency || '').toUpperCase();
-  if (!/^[A-Z]{3}$/.test(cur)) return null;
-  const rate = fx?.rates?.[cur]?.rate;
-  return typeof rate === 'number' && Number.isFinite(rate) && rate > 0 ? plan.amount / rate : null;
+  return convertedAmountFromPrice(plan.amount, plan.currency, fx, 'EUR');
+}
+
+export function disneyPlanConvertedAmount(plan, fx, targetCurrency = state.displayCurrency) {
+  if (!plan || typeof plan.amount !== 'number' || !Number.isFinite(plan.amount) || plan.amount <= 0) return null;
+  return convertedAmountFromPrice(plan.amount, plan.currency, fx, targetCurrency);
 }
 
 export function sortDisneyCountriesByTier(countries, tierIndex, fx) {
@@ -437,6 +482,7 @@ export function flattenDisneyPlansAscending(prod, fx, searchQuery = '') {
         plan,
         tierIndex,
         euro: disneyPlanEuroAmount(plan, fx),
+        converted: disneyPlanConvertedAmount(plan, fx),
       });
     });
   }
@@ -480,6 +526,13 @@ export function formatDisneyMoney(amount, currency) {
 export function formatEuro(eur, period = 'month') {
   if (typeof eur !== 'number' || !Number.isFinite(eur)) return '待更新汇率';
   return `≈ €${eur.toFixed(2)} / ${period === 'year' ? '年' : '月'}`;
+}
+
+export function formatConverted(val, period = 'month', targetCurrency = state.displayCurrency) {
+  if (typeof val !== 'number' || !Number.isFinite(val)) return '待更新汇率';
+  const meta = displayCurrencyMeta(targetCurrency);
+  const formatted = val.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  return `≈ ${meta.symbol}${formatted} / ${period === 'year' ? '年' : '月'}`;
 }
 
 export function formatTime(iso) {
@@ -567,6 +620,12 @@ function renderHeaderAndStats(prod) {
 
   document.querySelectorAll('.product-tab').forEach((btn) => {
     const active = btn.dataset.product === state.activeProduct;
+    btn.classList.toggle('active', active);
+    btn.setAttribute('aria-pressed', String(active));
+  });
+
+  document.querySelectorAll('.currency-btn').forEach((btn) => {
+    const active = btn.dataset.currency === state.displayCurrency;
     btn.classList.toggle('active', active);
     btn.setAttribute('aria-pressed', String(active));
   });
@@ -741,17 +800,18 @@ function renderFilterPills() {
 
 function renderMinimumGrid(prod, cols) {
   const cfg = PRODUCT_CONFIG[state.activeProduct];
+  const curMeta = displayCurrencyMeta(state.displayCurrency);
   const grid = document.getElementById('minimumGrid');
   grid.classList.toggle('cols-5', cols.length === 5);
   grid.classList.toggle('cols-2', cols.length === 2);
-  const mins = minimumPricesForProduct(prod, cols, state.fx);
+  const mins = minimumPricesForProduct(prod, cols, state.fx, state.displayCurrency);
   grid.innerHTML = mins.map(({ column, winner }) => {
     const toneClass = column.badgeClass === 'tier-purple' ? 'purple' : column.badgeClass === 'tier-team' ? 'teal' : '';
     const selected = state.sort === column.key ? 'selected' : '';
     if (!winner) {
       return `<button type="button" class="minimum-card ${toneClass} ${selected}" data-sort-col="${column.key}"><div class="card-heading"><span>${escapeHTML(column.planLabel)}</span><span class="source-label">${escapeHTML(column.sourceLabel)}</span></div><div class="empty-minimum">暂无有效合格低价</div></button>`;
     }
-    const { country, cell, euro } = winner;
+    const { country, cell, converted } = winner;
     const tags = [];
     if (cell.manualOverride) {
       tags.push(`<span class="card-tag teal">实测校准</span>`);
@@ -768,7 +828,7 @@ function renderMinimumGrid(prod, cols) {
       <div class="card-heading"><span>${escapeHTML(column.planLabel)}</span><span class="source-label">${escapeHTML(column.sourceLabel)}</span></div>
       <div class="minimum-country">${escapeHTML(country.flag || '')} ${escapeHTML(country.name)} (${escapeHTML(country.code)})</div>
       <div class="minimum-local">${escapeHTML(formatMoney(cell.amount, cell.currency))}</div>
-      <div class="minimum-eur">${escapeHTML(formatEuro(euro, column.period || cell.period || 'month'))}</div>
+      <div class="minimum-eur">${escapeHTML(formatConverted(converted, column.period || cell.period || 'month'))}</div>
       ${tags.join('')}
     </button>`;
   }).join('');
@@ -781,8 +841,8 @@ function renderMinimumGrid(prod, cols) {
     });
   });
   document.getElementById('minimumSubtle').textContent = cfg.webOnly
-    ? `按欧元升序 · 共 ${cols.length} 个档位，点击卡片直接排序`
-    : `按欧元比较 · 当前显示 ${cols.length} 个购买渠道卡片`;
+    ? `按${curMeta.label}升序 · 共 ${cols.length} 个档位，点击卡片直接排序`
+    : `按${curMeta.label}比较 · 当前显示 ${cols.length} 个购买渠道卡片`;
 }
 
 function buildTableHeader(cols) {
@@ -859,7 +919,7 @@ function renderCellHtml(row, col, idx, cols) {
   const sorted = state.sort === col.key ? 'sorted' : '';
   const cell = row[col.source]?.cells?.[col.plan];
   const valid = cellIsDisplayValid(cell);
-  const eur = valid ? euroAmount(cell, state.fx) : null;
+  const converted = valid ? convertedAmount(cell, state.fx) : null;
 
   let inner = '';
   let extraBtnClass = '';
@@ -893,7 +953,7 @@ function renderCellHtml(row, col, idx, cols) {
 
     inner = `
       <div class="local-price">${escapeHTML(formatMoney(cell.amount, cell.currency))}</div>
-      <div class="eur-price">${escapeHTML(formatEuro(eur, col.period || cell.period || 'month'))}</div>
+      <div class="eur-price">${escapeHTML(formatConverted(converted, col.period || cell.period || 'month'))}</div>
       ${sourceTag}
       ${badges.join('')}
     `;
@@ -969,9 +1029,10 @@ function renderTable(prod, cols) {
     }).join('');
   }
 
+  const curMeta = displayCurrencyMeta(state.displayCurrency);
   document.getElementById('tableStats').textContent =
     `显示 ${sortedRows.length} / ${allRows.length} 个地区（${PRODUCT_CONFIG[state.activeProduct].title}` +
-    `${sortCol ? ` · 已按「${sortCol.planLabel} · ${sortCol.sourceLabel}」欧元升序` : ' · 按地区代码排序'}）`;
+    `${sortCol ? ` · 已按「${sortCol.planLabel} · ${sortCol.sourceLabel}」${curMeta.label}升序` : ' · 按地区代码排序'}）`;
 
   const cfg = PRODUCT_CONFIG[state.activeProduct];
   const excludedPanel = document.getElementById('excludedPanel');
@@ -1045,6 +1106,7 @@ function renderDisneyTable(prod) {
   }
 
   if (state.tierFilter === 'all_asc') {
+    const curMeta = displayCurrencyMeta(state.displayCurrency);
     const items = flattenDisneyPlansAscending(prod, state.fx, state.search);
     const regionSet = new Set(items.map((it) => it.country.code));
     table.className = 'disney-flat';
@@ -1054,7 +1116,7 @@ function renderDisneyTable(prod) {
         <th scope="col" class="country-head">国家 / 地区</th>
         <th scope="col" class="disney-flat-head">套餐名称</th>
         <th scope="col" class="disney-flat-head num-col">本地月付</th>
-        <th scope="col" class="disney-flat-head num-col sorted">折算欧元 ↑</th>
+        <th scope="col" class="disney-flat-head num-col sorted">折算${escapeHTML(curMeta.label)} ↑</th>
       </tr>
     `;
     if (jumpsHost) jumpsHost.innerHTML = '';
@@ -1073,13 +1135,13 @@ function renderDisneyTable(prod) {
             </button>
           </td>
           <td class="disney-flat-num-cell">${escapeHTML(formatDisneyMoney(it.plan.amount, it.plan.currency))}</td>
-          <td class="disney-flat-num-cell sorted">${escapeHTML(formatEuro(it.euro))}</td>
+          <td class="disney-flat-num-cell sorted">${escapeHTML(formatConverted(it.converted))}</td>
         </tr>
       `).join('');
     }
 
     document.getElementById('tableStats').textContent =
-      `共 ${items.length} 个 ${cfg.title} 月付套餐（覆盖 ${regionSet.size} / ${allRows.length} 个地区 · 全部套餐按欧元升序）`;
+      `共 ${items.length} 个 ${cfg.title} 月付套餐（覆盖 ${regionSet.size} / ${allRows.length} 个地区 · 全部套餐按${curMeta.label}升序）`;
 
     tbody.querySelectorAll('.disney-flat-row').forEach((tr) => {
       tr.addEventListener('click', () => {
@@ -1157,14 +1219,14 @@ function renderDisneyTable(prod) {
         if (!plan) {
           return `<td class="disney-plan-cell empty-slot ${sortedCls}">—</td>`;
         }
-        const eur = disneyPlanEuroAmount(plan, state.fx);
+        const converted = disneyPlanConvertedAmount(plan, state.fx);
         return `
           <td class="disney-plan-cell ${sortedCls}">
             <button type="button" class="disney-plan-btn" data-country="${escapeHTML(row.code)}" data-plan-idx="${i}">
               <div class="disney-plan-name" title="${escapeHTML(plan.name)}">${escapeHTML(plan.name)}</div>
               <div class="local-price">${escapeHTML(formatDisneyMoney(plan.amount, plan.currency))}</div>
               <div class="disney-plan-meta">
-                <span class="eur-price">${escapeHTML(formatEuro(eur))}</span>
+                <span class="eur-price">${escapeHTML(formatConverted(converted))}</span>
                 ${plan.isBundle ? '<span class="cell-badge badge-bundle">捆绑</span>' : ''}
               </div>
             </button>
@@ -1181,9 +1243,10 @@ function renderDisneyTable(prod) {
     }).join('');
   }
 
+  const curMeta = displayCurrencyMeta(state.displayCurrency);
   document.getElementById('tableStats').textContent =
     `显示 ${sortedRows.length} / ${allRows.length} 个地区（共 ${filteredPlansCount} 个 ${cfg.title} 月付套餐 · 各区按价格由低到高排列` +
-    `${tierIndex !== null ? ` · 已按「档位 ${tierIndex + 1}」欧元升序` : ' · 按地区代码排序'}）`;
+    `${tierIndex !== null ? ` · 已按「档位 ${tierIndex + 1}」${curMeta.label}升序` : ' · 按地区代码排序'}）`;
 
   tbody.querySelectorAll('.disney-plan-btn').forEach((btn) => {
     btn.addEventListener('click', () => {
@@ -1210,7 +1273,7 @@ function openDisneyDetailDialog(countryCode, planIndex) {
   const row = (prod?.countries || []).find((r) => r.code === countryCode);
   const plan = row?.plans?.[planIndex];
   if (!row || !plan) return;
-  const eur = disneyPlanEuroAmount(plan, state.fx);
+  const converted = disneyPlanConvertedAmount(plan, state.fx);
   const srcUrl = safeSourceUrl(plan.sourceUrl || row.sourceUrl);
   const srcLink = srcUrl
     ? `<a href="${escapeHTML(srcUrl)}" target="_blank" rel="noreferrer">${escapeHTML(srcUrl)} ↗</a>`
@@ -1221,10 +1284,10 @@ function openDisneyDetailDialog(countryCode, planIndex) {
 
   const otherPlansHtml = (row.plans || []).length
     ? `<div class="evidence-section"><h3>该地区全部 ${escapeHTML(cfg.title)} 月付档位（由低到高共 ${row.plans.length} 档）</h3><ul class="candidate-list">${row.plans.map((p, i) => {
-      const pEur = disneyPlanEuroAmount(p, state.fx);
+      const pVal = disneyPlanConvertedAmount(p, state.fx);
       const marker = i === planIndex ? ' [当前查看]' : '';
       const bTag = p.isBundle ? ' [捆绑]' : '';
-      return `<li><strong>档位 ${i + 1} · ${escapeHTML(p.name)}</strong>${escapeHTML(bTag)}${escapeHTML(marker)}：${escapeHTML(formatDisneyMoney(p.amount, p.currency))} <span class="subtle">${escapeHTML(formatEuro(pEur))}</span></li>`;
+      return `<li><strong>档位 ${i + 1} · ${escapeHTML(p.name)}</strong>${escapeHTML(bTag)}${escapeHTML(marker)}：${escapeHTML(formatDisneyMoney(p.amount, p.currency))} <span class="subtle">${escapeHTML(formatConverted(pVal))}</span></li>`;
     }).join('')}</ul></div>`
     : '';
 
@@ -1234,7 +1297,7 @@ function openDisneyDetailDialog(countryCode, planIndex) {
 
   document.getElementById('detailBody').innerHTML = `
     <div class="detail-price">${escapeHTML(formatDisneyMoney(plan.amount, plan.currency))}</div>
-    <div class="detail-eur">${escapeHTML(formatEuro(eur))} · ${escapeHTML(plan.name)}${plan.isBundle ? '（含捆绑包）' : ''}</div>
+    <div class="detail-eur">${escapeHTML(formatConverted(converted))} · ${escapeHTML(plan.name)}${plan.isBundle ? '（含捆绑包）' : ''}</div>
     ${plan.features ? `<div class="detail-reason">${escapeHTML(plan.features)}</div>` : ''}
     <dl class="detail-grid">
       <dt>官方套餐名</dt><dd>${escapeHTML(plan.name)}</dd>
@@ -1275,7 +1338,7 @@ function openDetailDialog(countryCode, channel, planKey) {
   const colCfg = PRODUCT_CONFIG[state.activeProduct].plans.find((p) => p.key === planKey);
   const cell = row[channel]?.cells?.[planKey] || {};
   const valid = cellIsDisplayValid(cell);
-  const eur = valid ? euroAmount(cell, state.fx) : null;
+  const converted = valid ? convertedAmount(cell, state.fx) : null;
 
   document.getElementById('detailTitle').textContent =
     `${row.flag || ''} ${row.name} (${row.code}) · ${colCfg?.label || planKey} · ${channel === 'web' ? '官网' : 'App Store'}`;
@@ -1373,7 +1436,7 @@ function openDetailDialog(countryCode, channel, planKey) {
 
   document.getElementById('detailBody').innerHTML = `
     <div class="detail-price">${valid ? escapeHTML(formatMoney(cell.amount, cell.currency)) : '暂无可核验价格'}</div>
-    <div class="detail-eur">${valid ? escapeHTML(formatEuro(eur, colCfg?.period || cell.period || 'month')) : `状态：${escapeHTML(cell.status || 'pending')}`}</div>
+    <div class="detail-eur">${valid ? escapeHTML(formatConverted(converted, colCfg?.period || cell.period || 'month')) : `状态：${escapeHTML(cell.status || 'pending')}`}</div>
     ${suspectHtml}
     <dl class="detail-grid">
       <dt>采集时间</dt><dd>${escapeHTML(formatTime(cell.observedAt))}</dd>
@@ -1628,8 +1691,16 @@ function renderFxState() {
   const el = document.getElementById('fxState');
   if (!el) return;
   const count = Object.keys(fx?.rates || {}).length;
+  const curMeta = displayCurrencyMeta(state.displayCurrency);
+  const targetRate = fx?.rates?.[curMeta.code]?.rate;
+  const crossNote =
+    curMeta.code === 'EUR'
+      ? `当前按${curMeta.label}折算`
+      : typeof targetRate === 'number' && Number.isFinite(targetRate)
+      ? `当前按${curMeta.label}折算（1 EUR = ${targetRate.toFixed(4)} ${curMeta.code}）`
+      : `当前按${curMeta.label}折算`;
   el.textContent = count
-    ? `已加载 ${count} 个币种对欧元官方参考汇率（意大利央行实时同步）`
+    ? `已加载 ${count} 个币种官方参考汇率（意大利央行实时同步 · ${crossNote}）`
     : '正在读取意大利央行官方汇率';
 }
 
@@ -1665,11 +1736,30 @@ async function refreshLiveFx() {
 }
 
 async function boot() {
+  try {
+    state.displayCurrency = normalizeDisplayCurrency(localStorage.getItem(DISPLAY_CURRENCY_STORAGE_KEY));
+  } catch {
+    state.displayCurrency = DEFAULT_DISPLAY_CURRENCY;
+  }
   state.activeProduct = productFromHash();
   if (isDynamicPlansProduct(state.activeProduct)) {
     state.tierFilter = 'by_region';
     state.sort = 'tier-0';
   }
+
+  document.querySelectorAll('.currency-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const nextCur = normalizeDisplayCurrency(btn.dataset.currency);
+      if (nextCur === state.displayCurrency) return;
+      state.displayCurrency = nextCur;
+      try {
+        localStorage.setItem(DISPLAY_CURRENCY_STORAGE_KEY, nextCur);
+      } catch {
+        // Ignore private browsing storage errors
+      }
+      renderAll();
+    });
+  });
 
   window.addEventListener('hashchange', () => {
     const next = productFromHash();

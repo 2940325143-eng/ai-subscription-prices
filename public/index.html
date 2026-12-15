@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light">
-  <meta name="description" content="ChatGPT（7 档）、Google AI Ultra（2 档）、Disney+、Netflix、The X Subscription、iCloud+（5 档）、Apple Music 家庭与 Apple One 全球订阅价格对比，实时意大利央行欧元折算。">
+  <meta name="description" content="ChatGPT（7 档）、Google AI Ultra（2 档）、Disney+、Netflix、The X Subscription、iCloud+（5 档）、Apple Music 家庭与 Apple One 全球订阅价格对比，支持人民币 / 港币 / 欧元实时央行汇率自由切换。">
   <title>全球订阅价格 · ChatGPT · Google · Disney+ · Netflix · X · Apple</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ctext y='52' font-size='52'%3E%E2%9C%A6%3C/text%3E%3C/svg%3E">
   <link rel="stylesheet" href="/style.css">
@@ -17,6 +17,11 @@
         <span class="brand-symbol" aria-hidden="true">✦</span>
         <span>全球订阅价格观察</span>
         <span class="local-label">云端公开只读 · 每日自动巡检</span>
+        <div id="currencySwitcher" class="currency-switcher" role="group" aria-label="切换折算币种">
+          <button id="currencyCnyBtn" class="currency-btn active" type="button" data-currency="CNY" aria-pressed="true">¥ 人民币</button>
+          <button id="currencyHkdBtn" class="currency-btn" type="button" data-currency="HKD" aria-pressed="false">HK$ 港币</button>
+          <button id="currencyEurBtn" class="currency-btn" type="button" data-currency="EUR" aria-pressed="false">€ 欧元</button>
+        </div>
         <button id="openAdminBtn" class="admin-entry-btn" type="button">管理员</button>
       </div>
 
@@ -89,7 +94,7 @@
           <p class="eyebrow">AT A GLANCE</p>
           <h2 id="minimumTitle">最低月价看板</h2>
         </div>
-        <span id="minimumSubtle" class="subtle">按欧元升序 · 点击卡片定位对应排序</span>
+        <span id="minimumSubtle" class="subtle">按人民币升序 · 点击卡片定位对应排序</span>
       </div>
       <div id="minimumGrid" class="minimum-grid" aria-live="polite"></div>
       <div id="guardNotice" class="guard-notice" hidden></div>
@@ -127,7 +132,7 @@
 
       <div id="priceTableScroll" class="table-scroll" role="region" tabindex="0" aria-label="全球价格表，可横向或纵向滚动（首两列固定）">
         <table id="priceTable">
-          <caption id="tableCaption" class="visually-hidden">各地区每月订阅价格；点击价格表头按欧元升序排列</caption>
+          <caption id="tableCaption" class="visually-hidden">各地区每月订阅价格；点击价格表头按当前折算币种升序排列</caption>
           <thead id="tableHead"></thead>
           <tbody id="tableBody"></tbody>
         </table>
