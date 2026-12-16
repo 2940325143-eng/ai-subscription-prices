@@ -55,6 +55,21 @@ class PublisherAndMigrationTests(unittest.TestCase):
                 if cell.get("status") == "ok":
                     self.assertFalse(cell.get("suspectGrandfathered"))
 
+        # Claude App Store snapshot integrity (zero-proxy, 175 Apple storefronts, 4 plans)
+        cl = pub["products"]["claude"]
+        self.assertTrue(cl.get("appleOnly"))
+        self.assertEqual(cl["plans"], ["proMonthly", "proAnnual", "maxMonthly", "ultraMonthly"])
+        self.assertEqual(len(cl["countries"]), 175)
+        self.assertEqual(cl["summary"]["errorCells"], 0)
+        self.assertGreaterEqual(cl["summary"]["validRegions"], 160)
+        self.assertGreaterEqual(cl["summary"]["appleValidCells"], 600)
+        us_cl = next(r for r in cl["countries"] if r["code"] == "US")
+        self.assertEqual(us_cl["proxy"]["status"], "skipped")
+        self.assertEqual(us_cl["apple"]["cells"]["proMonthly"]["period"], "month")
+        self.assertEqual(us_cl["apple"]["cells"]["proAnnual"]["period"], "year")
+        cn_cl = next(r for r in cl["countries"] if r["code"] == "CN")
+        self.assertTrue(cn_cl["excluded"])
+
         # Disney+ snapshot integrity
         dp = pub["products"]["disney_plus"]
         self.assertEqual(len(dp["countries"]), 101)
@@ -174,6 +189,30 @@ class PublisherAndMigrationTests(unittest.TestCase):
         self.assertFalse(tr_apple_5x["suspectGrandfathered"])
         self.assertFalse(tr_apple_5x["excludeFromMinCard"])
         self.assertEqual(tr_apple_5x["rawObserved"]["amount"], 1989.99)
+
+        # Claude proAnnual override keeps period == "year"
+        cl_overrides = empty_overrides()
+        cl_overrides["entries"]["claude:US:apple:proAnnual"] = {
+            "product": "claude",
+            "country": "US",
+            "channel": "apple",
+            "plan": "proAnnual",
+            "currency": "USD",
+            "amount": 219.99,
+            "note": "Test Claude annual calibration",
+            "updatedAt": "2026-12-16T10:00:00+00:00",
+        }
+        rebuilt_cl = build_published_snapshot(
+            products,
+            ledger=empty_ledger(),
+            overrides=cl_overrides,
+            fx=pub["fx"],
+            update_apple_ledger_for=set(),
+        )
+        us_cl_ann = next(r for r in rebuilt_cl["products"]["claude"]["countries"] if r["code"] == "US")["apple"]["cells"]["proAnnual"]
+        self.assertTrue(us_cl_ann["manualOverride"])
+        self.assertEqual(us_cl_ann["amount"], 219.99)
+        self.assertEqual(us_cl_ann["period"], "year")
 
 
 if __name__ == "__main__":

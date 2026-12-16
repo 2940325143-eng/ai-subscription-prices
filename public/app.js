@@ -1,4 +1,4 @@
-/* Unified global cloud subscription price explorer (8 products) */
+/* Unified global cloud subscription price explorer (10 products / views) */
 
 export const PRODUCT_CONFIG = Object.freeze({
   chatgpt: Object.freeze({
@@ -40,6 +40,28 @@ export const PRODUCT_CONFIG = Object.freeze({
       { key: 'all', label: '全部 2 档' },
       { key: 'web', label: '仅官网' },
       { key: 'apple', label: '仅 App Store' },
+    ]),
+  }),
+  claude: Object.freeze({
+    key: 'claude',
+    mode: 'fixed_channels',
+    appleOnly: true,
+    disableSuspectGuard: true,
+    title: 'Claude',
+    eyebrow: 'OFFICIAL APPLE APP STORE · ZERO PROXY · 4 TIERS',
+    description: '零住宅代理直连苹果全球 175 个官方 App Store 商店区采集 Claude by Anthropic 全部 4 档内购订阅：Pro 月付、Pro 年付（全年总额）、Max 月付（5×）与 Ultra 月付（20×），自动隔离促销试用项并按新开用户取同名最高价。',
+    note: 'Claude 仅上架 4 档 App Store 内购（远低于苹果 Top 10 展示上限），各上架区均可直连拿齐；若未来某区涨价并保留老用户低价续订 SKU，采集器自动取同名最高新开价。官网网页端不设低价区且全球锚定 $20 / $200(年) / $100 / $200 美元基准。',
+    footnote: '点击任意价格格查看 App Store 商品原名、候选明细与官方商店直达链接。极少数体量极小商店区因暂无购买记录苹果暂未露出对应档位（标「待核实」）；确认未上架 Claude 的地区（HTTP 404）已归入表底折叠区。每日 05:05 零代理自动巡检。',
+    plans: Object.freeze([
+      { key: 'proMonthly', label: 'Pro 月付', badge: 'Pro 月', badgeClass: '', channels: ['apple'], group: 'monthly', period: 'month' },
+      { key: 'proAnnual', label: 'Pro 年付', badge: 'Pro 年付', badgeClass: 'tier-team', channels: ['apple'], group: 'annual', period: 'year' },
+      { key: 'maxMonthly', label: 'Max 月付 (5×)', badge: 'Max', badgeClass: 'tier-purple', channels: ['apple'], group: 'monthly', period: 'month' },
+      { key: 'ultraMonthly', label: 'Ultra 月付 (20×)', badge: 'Ultra', badgeClass: 'tier-purple', channels: ['apple'], group: 'monthly', period: 'month' },
+    ]),
+    filters: Object.freeze([
+      { key: 'all', label: '全部 4 档' },
+      { key: 'monthly', label: '月付 3 档' },
+      { key: 'annual', label: '仅 Pro 年付' },
     ]),
   }),
   disney_plus: Object.freeze({
@@ -243,6 +265,7 @@ export function productFromHash(hash = typeof location !== 'undefined' ? locatio
   if (h.includes('x-sub') || h.includes('x_sub') || h === '#x') return 'x_subscription';
   if (h.includes('netflix')) return 'netflix';
   if (h.includes('disney')) return 'disney_plus';
+  if (h.includes('claude')) return 'claude';
   if (h.includes('google') || h.includes('ultra')) return 'google_ultra';
   return 'chatgpt';
 }
@@ -292,12 +315,12 @@ export function applyOverridesAndGuardToProduct(productKey, rawProd, overridesDo
     for (const plan of cfg.plans) {
       const ovWeb = entries[`${productKey}:${cc}:web:${plan.key}`];
       if (ovWeb && row.web?.cells) {
-        row.web.cells[plan.key] = applyOverrideToCell(row.web.cells[plan.key], ovWeb);
+        row.web.cells[plan.key] = applyOverrideToCell(row.web.cells[plan.key], ovWeb, plan.period);
       }
       if (plan.channels.includes('apple') && row.apple?.cells) {
         const ovApple = entries[`${productKey}:${cc}:apple:${plan.key}`];
         if (ovApple) {
-          row.apple.cells[plan.key] = applyOverrideToCell(row.apple.cells[plan.key], ovApple);
+          row.apple.cells[plan.key] = applyOverrideToCell(row.apple.cells[plan.key], ovApple, plan.period);
         }
       }
     }
@@ -308,7 +331,7 @@ export function applyOverridesAndGuardToProduct(productKey, rawProd, overridesDo
   return prod;
 }
 
-function applyOverrideToCell(cell, entry) {
+function applyOverrideToCell(cell, entry, defaultPeriod = 'month') {
   const base = cell ? structuredClone(cell) : {};
   const amount = Number(entry?.amount);
   const currency = String(entry?.currency || '').toUpperCase();
@@ -327,7 +350,7 @@ function applyOverrideToCell(cell, entry) {
     status: 'ok',
     amount,
     currency,
-    period: 'month',
+    period: defaultPeriod || 'month',
     identityVerified: true,
     periodVerified: true,
     regionVerified: true,
@@ -925,8 +948,11 @@ function renderHeaderAndStats(prod) {
   });
 
   const isWebOnly = Boolean(cfg.webOnly);
+  const isAppleOnly = Boolean(cfg.appleOnly);
   const minSec = document.getElementById('minimumSection');
   if (minSec) minSec.hidden = isDynamic;
+  const webItem = document.getElementById('webUpdatedItem');
+  if (webItem) webItem.hidden = isAppleOnly;
   const appleItem = document.getElementById('appleUpdatedItem');
   if (appleItem) appleItem.hidden = isDynamic || isWebOnly;
   const hideSuspectUi = isDynamic || Boolean(cfg.disableSuspectGuard);
@@ -970,7 +996,7 @@ function renderHeaderAndStats(prod) {
   if (minTitleEl) {
     minTitleEl.textContent = isCombo
       ? '5 档云空间最低组合看板'
-      : cfg.key === 'x_subscription'
+      : (cfg.key === 'x_subscription' || cfg.key === 'claude')
       ? '最低价看板（含年付总额）'
       : '最低月价看板';
   }
@@ -982,6 +1008,8 @@ function renderHeaderAndStats(prod) {
       ? state.tierFilter === 'all_asc'
         ? `${cfg.title} 全部月付套餐升序`
         : `${cfg.title} 各地区月付分档（由低到高）`
+      : cfg.key === 'claude'
+      ? 'Claude App Store 各地区 4 档价格'
       : cfg.key === 'x_subscription'
       ? 'The X Subscription 各地区 5 档价格'
       : cfg.key === 'icloud_plus'
@@ -1164,7 +1192,7 @@ function renderMinimumGrid(prod, cols) {
       renderAll();
     });
   });
-  document.getElementById('minimumSubtle').textContent = cfg.webOnly
+  document.getElementById('minimumSubtle').textContent = (cfg.webOnly || cfg.appleOnly)
     ? `按${curMeta.label}升序 · 共 ${cols.length} 个档位，点击卡片直接排序`
     : `按${curMeta.label}比较 · 当前显示 ${cols.length} 个购买渠道卡片`;
 }
@@ -1178,7 +1206,7 @@ function buildTableHeader(cols) {
     ? 'wide-xsub'
     : state.activeProduct === 'icloud_plus' && cols.length >= 5
     ? 'compact-icloud'
-    : state.activeProduct === 'google_ultra' && cols.length === 4
+    : (state.activeProduct === 'google_ultra' || state.activeProduct === 'claude') && cols.length === 4
     ? 'compact-ultra'
     : cols.length <= 2
     ? 'compact-two'
@@ -1269,7 +1297,7 @@ function renderCellHtml(row, col, idx, cols) {
     }
 
     let sourceTag = '';
-    if (col.source === 'apple' && cell.appName) {
+    if (col.source === 'apple' && cell.appName && state.activeProduct !== 'claude') {
       sourceTag = `<div class="price-source">${escapeHTML(cell.appName)}</div>`;
     } else if (col.source === 'web' && cell.evidence?.currencyMode === 'usd_regional_billing') {
       sourceTag = `<div class="price-source">该区仅收 USD</div>`;
@@ -1378,6 +1406,12 @@ function renderTable(prod, cols) {
       parts.push(`<div class="excluded-group"><strong>其他未纳入地区（${others.length}）：</strong>${escapeHTML(others.map((r) => `${r.flag || ''} ${r.name} (${r.code})`).join('、'))}</div>`);
     }
     excludedListEl.innerHTML = parts.join('') || '暂无未纳入主表的地区。';
+    if (excludedPanel) excludedPanel.hidden = excluded.length === 0;
+  } else if (cfg.appleOnly) {
+    excludedSummaryEl.textContent = `App Store 确认未上架 ${cfg.title} 的地区（${excluded.length}）`;
+    excludedListEl.textContent = excluded.length
+      ? excluded.map((r) => `${r.flag || ''} ${r.name} (${r.code})`).join('、')
+      : '全部官方 App Store 商店区均已上架。';
     if (excludedPanel) excludedPanel.hidden = excluded.length === 0;
   } else if (cfg.webOnly) {
     excludedSummaryEl.textContent = `${cfg.title} 官方暂不支持的地区（${excluded.length}）`;
@@ -2155,9 +2189,10 @@ function renderAdminBody() {
       <form id="dispatchRefreshForm" class="form-grid">
         <label class="form-field">产品
           <select name="product">
-            <option value="all">全部（ChatGPT + Google + Disney+ + Netflix + X + Apple 三页）</option>
+            <option value="all">全部（ChatGPT + Google + Claude + Disney+ + Netflix + X + Apple 三页）</option>
             <option value="chatgpt">仅 ChatGPT（7 档）</option>
             <option value="google_ultra">仅 Google AI Ultra（2 档）</option>
+            <option value="claude">仅 Claude（App Store 4 档，零代理）</option>
             <option value="disney_plus">仅 Disney+（官网直连，零代理）</option>
             <option value="netflix">仅 Netflix（官网直连，零代理）</option>
             <option value="x_subscription">仅 The X Subscription（官方目录直连，零代理）</option>
@@ -2190,7 +2225,7 @@ function renderAdminBody() {
     </div>
 
     <div class="admin-section">
-      <h3>3. 最近云端任务（含每日 05:05 Apple、Disney+、Netflix 与 X 巡检）</h3>
+      <h3>3. 最近云端任务（含每日 05:05 Apple / Claude、Disney+、Netflix 与 X 巡检）</h3>
       ${runs.length ? `<ul class="candidate-list">${runs.map((r) => `<li><strong>${escapeHTML(r.name)}</strong> · ${escapeHTML(r.status)} ${r.conclusion ? `(${escapeHTML(r.conclusion)})` : ''} · ${escapeHTML(formatTime(r.updatedAt))} <a href="${escapeHTML(r.htmlUrl)}" target="_blank" rel="noreferrer">日志 ↗</a></li>`).join('')}</ul>` : '<p class="subtle">暂无最近运行记录。</p>'}
     </div>
 
@@ -2403,6 +2438,8 @@ async function boot() {
           ? '#netflix'
           : next === 'disney_plus'
           ? '#disney-plus'
+          : next === 'claude'
+          ? '#claude'
           : next === 'google_ultra'
           ? '#google-ultra'
           : '#chatgpt';

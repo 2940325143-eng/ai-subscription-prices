@@ -23,6 +23,9 @@ const VALID_PLANS = Object.freeze({
     web: Object.freeze(['ultra5x', 'ultra20x']),
     apple: Object.freeze(['ultra5x', 'ultra20x']),
   }),
+  claude: Object.freeze({
+    apple: Object.freeze(['proMonthly', 'proAnnual', 'maxMonthly', 'ultraMonthly']),
+  }),
   x_subscription: Object.freeze({
     web: Object.freeze(['plus', 'premium', 'premiumAnnual', 'super', 'ultra']),
     apple: Object.freeze(['plus', 'premium', 'premiumAnnual', 'super', 'ultra']),
@@ -454,6 +457,7 @@ export async function handleApiRequest(request, env = {}, deps = {}) {
         'all',
         'chatgpt',
         'google_ultra',
+        'claude',
         'disney_plus',
         'netflix',
         'x_subscription',
@@ -467,7 +471,7 @@ export async function handleApiRequest(request, env = {}, deps = {}) {
         {
           ok: false,
           error:
-            'product 参数必须是 all、chatgpt、google_ultra、disney_plus、netflix、x_subscription、icloud_plus、apple_music、apple_one 或 apple_services',
+            'product 参数必须是 all、chatgpt、google_ultra、claude、disney_plus、netflix、x_subscription、icloud_plus、apple_music、apple_one 或 apple_services',
         },
         400,
       );

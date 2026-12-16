@@ -225,7 +225,7 @@ test('formatProductFreshness uses webUpdatedAt and appleUpdatedAt instead of sna
   assert.equal(freshness.fx.text, '2026-11-20');
 });
 
-test('productFromHash resolves all 8 products and Apple service columns/filters', () => {
+test('productFromHash resolves all 10 products and Claude / Apple service columns/filters', () => {
   assert.equal(productFromHash('#apple-combo'), 'apple_combo');
   assert.equal(productFromHash('#icloud-plus'), 'icloud_plus');
   assert.equal(productFromHash('#apple-music'), 'apple_music');
@@ -234,9 +234,31 @@ test('productFromHash resolves all 8 products and Apple service columns/filters'
   assert.equal(productFromHash('#netflix'), 'netflix');
   assert.equal(productFromHash('#disney-plus'), 'disney_plus');
   assert.equal(productFromHash('#disney'), 'disney_plus');
+  assert.equal(productFromHash('#claude'), 'claude');
   assert.equal(productFromHash('#google-ultra'), 'google_ultra');
   assert.equal(productFromHash('#chatgpt'), 'chatgpt');
   assert.equal(productFromHash(''), 'chatgpt');
+
+  assert.equal(PRODUCT_CONFIG.claude.appleOnly, true);
+  assert.equal(buildColumns('claude', 'all').length, 4);
+  assert.equal(buildColumns('claude', 'monthly').length, 3);
+  assert.equal(buildColumns('claude', 'annual').length, 1);
+  assert.equal(buildColumns('claude', 'annual')[0].period, 'year');
+
+  const clProcessed = applyOverridesAndGuardToProduct(
+    'claude',
+    {
+      applePlans: ['proMonthly', 'proAnnual', 'maxMonthly', 'ultraMonthly'],
+      countries: [{ code: 'US', name: '美国', excluded: false, apple: { cells: { proAnnual: { status: 'ok', amount: 214.99, currency: 'USD', period: 'year' } } } }],
+    },
+    {
+      entries: {
+        'claude:US:apple:proAnnual': { currency: 'USD', amount: 219.99, note: 'Annual test' },
+      },
+    },
+  );
+  assert.equal(clProcessed.countries[0].apple.cells.proAnnual.period, 'year');
+  assert.equal(clProcessed.countries[0].apple.cells.proAnnual.amount, 219.99);
 
   assert.equal(buildColumns('x_subscription', 'all').length, 10);
   assert.equal(buildColumns('x_subscription', 'monthly').length, 8);

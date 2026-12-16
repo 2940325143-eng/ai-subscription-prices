@@ -88,7 +88,7 @@ h2 { font-size: 19px; letter-spacing: -.3px; }
   display: flex; align-items: baseline; justify-content: space-between; gap: 14px;
   font-size: 12px; line-height: 1.4;
 }
-.freshness-item + .freshness-item { border-top: 1px solid #eef2f7; padding-top: 6px; }
+.freshness-item:not([hidden]) ~ .freshness-item:not([hidden]) { border-top: 1px solid #eef2f7; padding-top: 6px; }
 .freshness-label { color: var(--muted); font-weight: 500; white-space: nowrap; }
 .freshness-value { color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
 
@@ -106,6 +106,7 @@ h2 { font-size: 19px; letter-spacing: -.3px; }
   font-size: 10px; padding: 2px 7px; border-radius: 20px; background: #e3edfc; color: #3d6fb8; font-weight: 650;
 }
 .tab-badge-purple { background: #f0e8fb; color: #7253a8; }
+.tab-badge-amber { background: #fbeae2; color: #a6441d; }
 .tab-badge-teal { background: var(--teal-bg); color: var(--teal); }
 .tab-badge-red { background: #fdecec; color: #b91c1c; }
 .tab-badge-dark { background: #eaeef5; color: #2d384b; }

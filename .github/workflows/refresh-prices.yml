@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       product:
-        description: Product to refresh (all, chatgpt, google_ultra, disney_plus, netflix, x_subscription, icloud_plus, apple_music, apple_one, apple_services)
+        description: Product to refresh (all, chatgpt, google_ultra, claude, disney_plus, netflix, x_subscription, icloud_plus, apple_music, apple_one, apple_services)
         required: true
         default: all
         type: choice
@@ -12,6 +12,7 @@ on:
           - all
           - chatgpt
           - google_ultra
+          - claude
           - disney_plus
           - netflix
           - x_subscription

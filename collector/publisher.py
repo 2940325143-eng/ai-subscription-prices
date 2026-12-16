@@ -10,10 +10,11 @@ from typing import Any
 from collector.anomaly_guard import apply_grandfathered_guard
 from collector.common import DATA_DIR, now_iso, read_json, write_json
 from collector.history_ledger import record_and_resolve_apple_cell
-from collector import chatgpt_apple, chatgpt_web, google_apple, google_web
+from collector import chatgpt_apple, chatgpt_web, claude_apple, google_apple, google_web
 
 CHATGPT_PLANS = chatgpt_web.PLANS
 CHATGPT_APPLE_PLANS = chatgpt_apple.PLANS
+CLAUDE_PLANS = claude_apple.PLANS
 GOOGLE_PLANS = google_apple.PLANS
 
 OVERRIDES_PATH = DATA_DIR / "overrides.json"
@@ -488,6 +489,89 @@ def _finalize_apple_web_product(
     return counts
 
 
+def _finalize_claude(
+    claude_prod: dict[str, Any],
+    overrides: dict[str, Any],
+) -> dict[str, Any]:
+    rows = claude_prod.get("countries") or []
+    override_entries = (overrides or {}).get("entries") or {}
+    counts = {
+        "candidateCount": len(rows),
+        "displayedCount": 0,
+        "excludedCount": 0,
+        "validRegions": 0,
+        "webValidCells": 0,
+        "appleValidCells": 0,
+        "pendingCells": 0,
+        "errorCells": 0,
+        "suspectCells": 0,
+        "historyRetainedCells": 0,
+        "historyStaleCells": 0,
+        "overrideCells": 0,
+    }
+    for row in rows:
+        cc = str(row.get("code") or "").upper()
+        row.setdefault("proxy", {"status": "skipped"})
+        apple_ch = row.setdefault("apple", {"status": "pending", "cells": {}})
+        apple_cells = apple_ch.setdefault("cells", {})
+
+        for plan in CLAUDE_PLANS:
+            cell = apple_cells.get(plan) or {"plan": plan, "status": "pending", "amount": None, "currency": None}
+            if isinstance(cell.get("candidates"), list):
+                cell["candidates"] = compact_cell_candidates(cell["candidates"])
+            apple_cells[plan] = cell
+
+            ov = override_entries.get(f"claude:{cc}:apple:{plan}")
+            if isinstance(ov, dict):
+                apple_cells[plan] = apply_override_to_cell(apple_cells[plan], ov)
+                if plan == "proAnnual":
+                    apple_cells[plan]["period"] = "year"
+                counts["overrideCells"] += 1
+
+        any_valid = False
+        for plan in CLAUDE_PLANS:
+            c = apple_cells.get(plan) or {}
+            if (
+                c.get("status") == "ok"
+                and type(c.get("amount")) in (int, float)
+                and math.isfinite(c["amount"])
+                and c["amount"] > 0
+                and re.fullmatch(r"[A-Z]{3}", str(c.get("currency") or ""))
+            ):
+                any_valid = True
+
+        apple_unavail = (
+            apple_ch.get("status") == "unavailable"
+            and apple_ch.get("availabilityConfirmed") is True
+            and not any_valid
+        )
+        row["excluded"] = bool(apple_unavail)
+        if row["excluded"]:
+            row["excludedReason"] = "Apple App Store 确认该地区未上架 Claude（HTTP 404）"
+            counts["excludedCount"] += 1
+            continue
+
+        row.pop("excludedReason", None)
+        counts["displayedCount"] += 1
+        for plan in CLAUDE_PLANS:
+            c = apple_cells.get(plan) or {}
+            if (
+                c.get("status") == "ok"
+                and type(c.get("amount")) in (int, float)
+                and math.isfinite(c["amount"])
+                and c["amount"] > 0
+                and re.fullmatch(r"[A-Z]{3}", str(c.get("currency") or ""))
+            ):
+                counts["appleValidCells"] += 1
+            elif c.get("status") == "error":
+                counts["errorCells"] += 1
+            elif c.get("status") != "unavailable":
+                counts["pendingCells"] += 1
+        if any_valid:
+            counts["validRegions"] += 1
+    return counts
+
+
 def _finalize_x_subscription(
     x_prod: dict[str, Any],
     overrides: dict[str, Any],
@@ -634,6 +718,15 @@ def build_published_snapshot(
         x_prod["updatedAt"] = now_at
         products_payload["x_subscription"] = x_prod
 
+    if isinstance(raw_products.get("claude"), dict):
+        cl_prod = copy.deepcopy(raw_products["claude"])
+        cl_prod["summary"] = _finalize_claude(cl_prod, overrides)
+        cl_prod.setdefault("plans", list(CLAUDE_PLANS))
+        cl_prod.setdefault("applePlans", list(CLAUDE_PLANS))
+        cl_prod["appleOnly"] = True
+        cl_prod["updatedAt"] = now_at
+        products_payload["claude"] = cl_prod
+
     for apple_web_key, apple_web_plans in APPLE_WEB_PRODUCT_PLANS.items():
         if isinstance(raw_products.get(apple_web_key), dict):
             ap_prod = copy.deepcopy(raw_products[apple_web_key])
@@ -658,7 +751,7 @@ def build_published_snapshot(
     return {
         "schemaVersion": 2,
         "updatedAt": now_at,
-        "patrolSchedule": "每天北京时间 05:05 自动直连巡检 Apple（含 iCloud+ / Apple Music / Apple One）、Disney+、Netflix 与 X Subscription（零住宅代理流量）",
+        "patrolSchedule": "每天北京时间 05:05 自动直连巡检 Apple（含 Claude / iCloud+ / Apple Music / Apple One）、Disney+、Netflix 与 X Subscription（零住宅代理流量）",
         "fx": fx_clean,
         "products": products_payload,
     }

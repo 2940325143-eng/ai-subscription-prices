@@ -11,6 +11,7 @@ from collector import (
     apple_services_web,
     chatgpt_apple,
     chatgpt_web,
+    claude_apple,
     disney_web,
     google_apple,
     google_web,
@@ -39,7 +40,7 @@ from collector.publisher import (
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        description="Collect ChatGPT, Google AI Ultra, Disney+, Netflix, X Subscription & Apple services global prices."
+        description="Collect ChatGPT, Google AI Ultra, Claude, Disney+, Netflix, X Subscription & Apple services global prices."
     )
     parser.add_argument(
         "--product",
@@ -47,6 +48,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
             "all",
             "chatgpt",
             "google_ultra",
+            "claude",
             "disney_plus",
             "netflix",
             "x_subscription",
@@ -105,12 +107,13 @@ def run_collection(args: argparse.Namespace) -> int:
         "chatgpt": copy.deepcopy(existing["products"]["chatgpt"]),
         "google_ultra": copy.deepcopy(existing["products"]["google_ultra"]),
     }
-    for extra_key in ("disney_plus", "netflix", "x_subscription", "icloud_plus", "apple_music", "apple_one"):
+    for extra_key in ("claude", "disney_plus", "netflix", "x_subscription", "icloud_plus", "apple_music", "apple_one"):
         if isinstance(existing["products"].get(extra_key), dict):
             products_out[extra_key] = copy.deepcopy(existing["products"][extra_key])
 
     do_chatgpt = args.product in {"all", "chatgpt"}
     do_google = args.product in {"all", "google_ultra"}
+    do_claude = args.product in {"all", "claude"}
     do_disney = args.product in {"all", "disney_plus"}
     do_netflix = args.product in {"all", "netflix"}
     do_x_sub = args.product in {"all", "x_subscription"}
@@ -222,6 +225,29 @@ def run_collection(args: argparse.Namespace) -> int:
         with ThreadPoolExecutor(max_workers=4) as pool:
             list(pool.map(run_cg_apple, targets))
         products_out["chatgpt"]["appleUpdatedAt"] = now_iso()
+
+    # Claude App Store direct collection (zero residential proxy traffic, 4 IAP plans across 175 Apple storefronts)
+    if do_claude and do_apple:
+        base_storefronts = (products_out.get("icloud_plus") or {}).get("countries") or products_out["chatgpt"]["countries"]
+        claude_entries = [
+            {
+                "code": r["code"],
+                "name": r.get("name") or r["code"],
+                "nameEn": r.get("nameEn") or r.get("name") or r["code"],
+                "flag": r.get("flag") or "",
+            }
+            for r in base_storefronts
+            if r.get("code")
+        ]
+        products_out["claude"] = claude_apple.collect_all(
+            country_entries=claude_entries,
+            existing=products_out.get("claude"),
+            target_countries=target_filter or None,
+            mode=args.mode,
+            workers=max(1, min(6, args.workers)),
+            limiter=limiter,
+            emit=emit,
+        )
 
     # Disney+ official Help Center direct web collection (zero residential proxy traffic)
     if do_disney:
@@ -340,6 +366,7 @@ def run_collection(args: argparse.Namespace) -> int:
     )
     save_ledger(LEDGER_PATH, ledger)
     save_published(snapshot, PUBLISHED_PATH)
+    claude_summary = (snapshot["products"].get("claude") or {}).get("summary") or {}
     disney_summary = (snapshot["products"].get("disney_plus") or {}).get("summary") or {}
     netflix_summary = (snapshot["products"].get("netflix") or {}).get("summary") or {}
     x_summary = (snapshot["products"].get("x_subscription") or {}).get("summary") or {}
@@ -349,6 +376,7 @@ def run_collection(args: argparse.Namespace) -> int:
     emit(
         f"发布完成：ChatGPT 有效 {snapshot['products']['chatgpt']['summary']['validRegions']} 区，"
         f"Google Ultra 有效 {snapshot['products']['google_ultra']['summary']['validRegions']} 区，"
+        f"Claude 有效 {claude_summary.get('validRegions', 0)} 区（{claude_summary.get('appleValidCells', 0)} 个价格点），"
         f"Disney+ 有效 {disney_summary.get('validRegions', 0)} 区（{disney_summary.get('totalPlans', 0)} 个月付套餐），"
         f"Netflix 有效 {netflix_summary.get('validRegions', 0)} 区（{netflix_summary.get('totalPlans', 0)} 个月付套餐），"
         f"X Subscription 有效 {x_summary.get('validRegions', 0)} 区，"

@@ -189,6 +189,38 @@ def main() -> int:
                     page.locator("#closeDetailsBtn").click()
                     page.locator("#searchInput").fill("")
 
+                # Switch to Claude tab (Apple Store 4 tiers, zero-proxy, webUpdatedItem hidden)
+                page.locator("#tabClaude").click()
+                page.wait_for_selector("text=Claude App Store 各地区 4 档价格")
+                assert not page.evaluate("document.documentElement.scrollWidth > window.innerWidth"), f"Claude viewport {vp} horizontal overflow detected"
+                assert page.locator("#minimumSection").is_visible(), f"#minimumSection must be visible on Claude at {vp}"
+                assert not page.locator("#webUpdatedItem").is_visible(), f"#webUpdatedItem must be hidden on Claude at {vp}"
+                assert page.locator("#appleUpdatedItem").is_visible(), f"#appleUpdatedItem must be visible on Claude at {vp}"
+                cl_apple_val = page.locator("#appleUpdatedTime").inner_text().strip()
+                assert re.fullmatch(r"\d{4}-\d{2}-\d{2} \d{2}:\d{2}", cl_apple_val), f"Unexpected Claude appleUpdatedTime {cl_apple_val!r} at {vp}"
+                assert page.locator("#minimumGrid .minimum-card").count() == 4, f"Expected 4 Claude min cards at {vp}"
+                assert "/ 年" in page.locator("#minimumGrid").inner_text(), f"Claude Pro Annual min card missing '/ 年' suffix at {vp}"
+                assert page.locator("#tableHead th.channel-head").count() == 4, f"Expected 4 Claude columns at {vp}"
+                assert "无需代理" in page.locator("#tableBody").inner_text(), f"Claude proxy badge should show 无需代理 at {vp}"
+
+                page.get_by_role("button", name="月付 3 档").click()
+                assert page.locator("#tableHead th.channel-head").count() == 3
+                page.get_by_role("button", name="仅 Pro 年付").click()
+                assert page.locator("#tableHead th.channel-head").count() == 1
+                page.get_by_role("button", name="全部 4 档").click()
+                assert page.locator("#tableHead th.channel-head").count() == 4
+
+                cl_ex_summary = page.locator("#excludedSummary").inner_text()
+                assert "未上架 Claude" in cl_ex_summary and "9" in cl_ex_summary, f"Unexpected Claude excluded summary: {cl_ex_summary}"
+
+                if vp["width"] == 1440:
+                    page.locator("#searchInput").fill("巴基斯坦")
+                    page.locator('button.price-button[data-country="PK"][data-channel="apple"][data-plan="proMonthly"]').click()
+                    cl_detail = page.locator("#detailBody").inner_text()
+                    assert "PKR" in cl_detail and "Claude by Anthropic" in cl_detail and "id6473753684" in cl_detail, f"Unexpected Claude detail modal: {cl_detail[:200]}"
+                    page.locator("#closeDetailsBtn").click()
+                    page.locator("#searchInput").fill("")
+
                 # Switch to Disney+ tab and verify all 5 user rules across all viewports
                 page.locator("#tabDisneyPlus").click()
                 page.wait_for_selector("#tableHead th.disney-tier-head")
@@ -431,7 +463,7 @@ def main() -> int:
     unexpected_console = [m for m in console_errors if "401" not in m]
     assert not unexpected_console, f"Unexpected console errors: {unexpected_console}"
     assert not page_errors, f"Uncaught page errors: {page_errors}"
-    print("PLAYWRIGHT QA PASSED: 1440px, 903px, 390px viewports across all 9 tabs (incl. 149,640-combo explorer).")
+    print("PLAYWRIGHT QA PASSED: 1440px, 903px, 390px viewports across all 10 tabs (incl. Claude App Store 4 tiers & 149,640-combo explorer).")
     return 0
 
 

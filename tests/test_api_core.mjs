@@ -169,12 +169,12 @@ test('authenticated refresh dispatches GitHub Actions workflow and validates inp
   const xBody = JSON.parse(dispatchedCalls[3].init.body);
   assert.deepEqual(xBody.inputs, { product: 'x_subscription', scope: 'all', mode: 'full', countries: '' });
 
-  for (const appleProd of ['icloud_plus', 'apple_music', 'apple_one', 'apple_services']) {
+  for (const appleProd of ['claude', 'icloud_plus', 'apple_music', 'apple_one', 'apple_services']) {
     const apRes = await handleApiRequest(
       new Request('https://example.com/api/admin/refresh', {
         method: 'POST',
         headers: { cookie, 'content-type': 'application/json' },
-        body: JSON.stringify({ product: appleProd, scope: 'web', mode: 'full', countries: '' }),
+        body: JSON.stringify({ product: appleProd, scope: appleProd === 'claude' ? 'apple' : 'web', mode: 'full', countries: '' }),
       }),
       ENV,
       { fetch: mockFetch },
@@ -291,6 +291,46 @@ test('overrides POST & DELETE update overrides.json via GitHub Contents API with
   assert.equal(delRes.status, 200);
   const deleted = await delRes.json();
   assert.equal(deleted.overrides.entries['google_ultra:TR:apple:ultra5x'], undefined);
+
+  // Claude supports apple channel only (rejects web, accepts apple proAnnual)
+  const badClaudeWeb = await handleApiRequest(
+    new Request('https://example.com/api/admin/overrides', {
+      method: 'POST',
+      headers: { cookie, 'content-type': 'application/json' },
+      body: JSON.stringify({
+        product: 'claude',
+        country: 'US',
+        channel: 'web',
+        plan: 'proMonthly',
+        currency: 'USD',
+        amount: 20,
+      }),
+    }),
+    ENV,
+    { fetch: mockFetch },
+  );
+  assert.equal(badClaudeWeb.status, 400);
+
+  const okClaudeApple = await handleApiRequest(
+    new Request('https://example.com/api/admin/overrides', {
+      method: 'POST',
+      headers: { cookie, 'content-type': 'application/json' },
+      body: JSON.stringify({
+        product: 'claude',
+        country: 'US',
+        channel: 'apple',
+        plan: 'proAnnual',
+        currency: 'USD',
+        amount: 214.99,
+        note: 'Verified App Store annual',
+      }),
+    }),
+    ENV,
+    { fetch: mockFetch },
+  );
+  assert.equal(okClaudeApple.status, 200);
+  const clSaved = await okClaudeApple.json();
+  assert.equal(clSaved.key, 'claude:US:apple:proAnnual');
 });
 
 test('normalizeBankOfItalyRates builds valid EUR rate map', () => {
