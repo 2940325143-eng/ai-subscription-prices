@@ -157,6 +157,31 @@ export const PRODUCT_CONFIG = Object.freeze({
       { key: 'premier', label: '仅高级（Premier）' },
     ]),
   }),
+  apple_combo: Object.freeze({
+    key: 'apple_combo',
+    mode: 'apple_combo',
+    webOnly: true,
+    disableSuspectGuard: true,
+    title: 'iCloud+ × Apple Music 组合穷举',
+    eyebrow: 'LIVE COMBINATORIAL EXPLORER · 5 TIERS × 4 WAYS · AUTO-SYNCED',
+    description: '实时联动 iCloud+（5 档全地区）与 Apple Music 家庭（独立 76 区 + iCloud+ 加购 96 区），穷举除 Apple One 外的全部 4 种组合方式（同区双独购、同区加购、跨区独立、跨区 50GB 撬动加购），按 50 GB / 200 GB / 2 TB / 6 TB / 12 TB 五列各自升序排列。',
+    note: '每当 iCloud+、Apple Music 家庭、汇率或人工校准更新时自动同步重算全部 149,640 种组合。点击顶部最低价卡片或任意表格单元查看分项账单、官方直达链接与 Apple 家庭共享跨区规则；支持底部翻页或跳至任意名次（#1 – #29,928）。',
+    footnote: '4 种组合方式：方式 1 同区双独购（76/档）、方式 2 同区加购（96/档，附赠 Apple TV+ & Arcade）、方式 4 跨区空间+独立音乐（13,148/档）、方式 5 跨区空间+50GB 撬动加购（16,608/档，附赠 B 区 TV+ & Arcade）。数据 100% 实时派生自本站 iCloud+ 与 Apple Music 家庭最新数据。',
+    plans: Object.freeze([
+      { key: 'gb50', label: '50 GB', badge: '50GB', badgeClass: '' },
+      { key: 'gb200', label: '200 GB', badge: '200GB', badgeClass: '' },
+      { key: 'tb2', label: '2 TB', badge: '2TB', badgeClass: 'tier-team' },
+      { key: 'tb6', label: '6 TB', badge: '6TB', badgeClass: 'tier-purple' },
+      { key: 'tb12', label: '12 TB', badge: '12TB', badgeClass: 'tier-purple' },
+    ]),
+    filters: Object.freeze([
+      { key: 'all', label: '全部 4 种方式' },
+      { key: 'same_region', label: '仅同区（方式 1+2）' },
+      { key: 'way2', label: '仅同区加购（方式 2）' },
+      { key: 'cross_region', label: '仅跨区（方式 4+5）' },
+      { key: 'cn_music', label: '音乐留国区（CN）' },
+    ]),
+  }),
 });
 
 export const DISPLAY_CURRENCIES = Object.freeze({
@@ -185,6 +210,8 @@ export const state = {
   tierFilter: 'all',
   sort: null,
   search: '',
+  comboPage: 1,
+  comboPageSize: 100,
   verifiedOnly: false,
   suspectOnly: false,
   admin: { authenticated: false, adminConfigured: false, githubConfigured: false, repo: null, branch: 'main', status: null, jobs: [] },
@@ -209,6 +236,7 @@ export function safeSourceUrl(value) {
 
 export function productFromHash(hash = typeof location !== 'undefined' ? location.hash : '') {
   const h = String(hash || '').toLowerCase();
+  if (h.includes('apple-combo') || h.includes('apple_combo') || h.includes('combo')) return 'apple_combo';
   if (h.includes('icloud')) return 'icloud_plus';
   if (h.includes('apple-music') || h.includes('apple_music') || h === '#music') return 'apple_music';
   if (h.includes('apple-one') || h.includes('apple_one')) return 'apple_one';
@@ -223,9 +251,13 @@ export function isDynamicPlansProduct(productKey) {
   return PRODUCT_CONFIG[productKey]?.mode === 'dynamic_plans';
 }
 
+export function isAppleComboProduct(productKey) {
+  return PRODUCT_CONFIG[productKey]?.mode === 'apple_combo';
+}
+
 export function buildColumns(productKey, filterKey = 'all') {
   const cfg = PRODUCT_CONFIG[productKey];
-  if (!cfg || cfg.mode === 'dynamic_plans') return [];
+  if (!cfg || cfg.mode === 'dynamic_plans' || cfg.mode === 'apple_combo') return [];
   const groupFilters = new Set(['personal', 'team', 'monthly', 'annual', 'standard', 'large', 'standalone', 'discount', 'family', 'premier']);
   const cols = [];
   for (const plan of cfg.plans) {
@@ -498,6 +530,257 @@ export function flattenDisneyPlansAscending(prod, fx, searchQuery = '') {
   return rows;
 }
 
+export const APPLE_COMBO_TIERS = Object.freeze([
+  { key: 'gb50', label: '50 GB', badge: '50GB', badgeClass: '' },
+  { key: 'gb200', label: '200 GB', badge: '200GB', badgeClass: '' },
+  { key: 'tb2', label: '2 TB', badge: '2TB', badgeClass: 'tier-team' },
+  { key: 'tb6', label: '6 TB', badge: '6TB', badgeClass: 'tier-purple' },
+  { key: 'tb12', label: '12 TB', badge: '12TB', badgeClass: 'tier-purple' },
+]);
+
+export const COMBO_WAY_META = Object.freeze({
+  1: Object.freeze({
+    way: 1,
+    shortLabel: '同区双独购',
+    fullLabel: '方式 1 · 同区双独购（独立 iCloud+ ＋ 独立 Apple Music 家庭）',
+    badgeClass: 'badge-way1',
+    sameRegion: true,
+    ruleNote: '同一账号同区分别订阅 iCloud+ 与独立 Apple Music 家庭（最多 6 人），听歌家庭成员需与该区同区。',
+  }),
+  2: Object.freeze({
+    way: 2,
+    shortLabel: '同区加购',
+    fullLabel: '方式 2 · 同区加购（新版 iCloud+ ＋ 专属优惠加购 Apple Music 家庭）',
+    badgeClass: 'badge-way2',
+    sameRegion: true,
+    ruleNote: '同一账号同区直接通过 Apple 订阅 iCloud+ 并享受优惠加购完整版 Apple Music 家庭（最多 6 人），额外附赠全家庭共享 Apple TV+ 与 Apple Arcade。',
+  }),
+  4: Object.freeze({
+    way: 4,
+    shortLabel: '跨区独立',
+    fullLabel: '方式 4 · 跨区拆单（A 区 iCloud+ 空间 ＋ B 区独立 Apple Music 家庭）',
+    badgeClass: 'badge-way4',
+    sameRegion: false,
+    ruleNote: '利用 Apple 家庭共享规则：A 区账号开大空间跨区共享给全家，B 区账号开独立 Apple Music 家庭（听歌成员的媒体账号需与 B 区同区）。',
+  }),
+  5: Object.freeze({
+    way: 5,
+    shortLabel: '跨区50G加购',
+    fullLabel: '方式 5 · 跨区拆单（A 区 iCloud+ 空间 ＋ B 区 50 GB 撬动 B 区优惠加购）',
+    badgeClass: 'badge-way5',
+    sameRegion: false,
+    ruleNote: 'A 区账号负责跨区共享大空间，B 区账号买最小档 50 GB iCloud+ 解锁 B 区优惠加购 Apple Music 家庭（并附赠 B 区 Apple TV+ & Arcade；听歌成员需与 B 区同区）。',
+  }),
+});
+
+export function buildAppleComboIndex(icProd, amProd, fx) {
+  const storageList = [];
+  const storageByCode = new Map();
+  for (const row of icProd?.countries || []) {
+    if (row.excluded) continue;
+    const cells = row.web?.cells || {};
+    const eurByTier = {};
+    let anyValid = false;
+    for (const tier of APPLE_COMBO_TIERS) {
+      const eur = euroAmount(cells[tier.key], fx);
+      eurByTier[tier.key] = eur;
+      if (eur !== null) anyValid = true;
+    }
+    if (!anyValid) continue;
+    const idx = storageList.length;
+    const item = {
+      code: row.code,
+      name: row.name || row.code,
+      nameEn: row.nameEn || row.name || row.code,
+      flag: row.flag || '',
+      searchKey: `${row.code} ${row.name || ''} ${row.nameEn || ''}`.toLowerCase(),
+      cells,
+      eurByTier,
+    };
+    storageList.push(item);
+    storageByCode.set(row.code, idx);
+  }
+
+  const musicStandalone = [];
+  const musicDiscount = [];
+  for (const row of amProd?.countries || []) {
+    if (row.excluded) continue;
+    const famCell = row.web?.cells?.musicFamily;
+    const famEur = euroAmount(famCell, fx);
+    if (famEur !== null) {
+      musicStandalone.push({
+        code: row.code,
+        name: row.name || row.code,
+        nameEn: row.nameEn || row.name || row.code,
+        flag: row.flag || '',
+        searchKey: `${row.code} ${row.name || ''} ${row.nameEn || ''}`.toLowerCase(),
+        cell: famCell,
+        eur: famEur,
+      });
+    }
+    const discCell = row.web?.cells?.icloudMusicFamily;
+    const discEur = euroAmount(discCell, fx);
+    const sIdx = storageByCode.get(row.code);
+    if (discEur !== null && sIdx !== undefined) {
+      const sItem = storageList[sIdx];
+      const gb50Eur = sItem.eurByTier.gb50;
+      if (gb50Eur !== null) {
+        musicDiscount.push({
+          code: row.code,
+          name: row.name || row.code,
+          nameEn: row.nameEn || row.name || row.code,
+          flag: row.flag || '',
+          searchKey: `${row.code} ${row.name || ''} ${row.nameEn || ''}`.toLowerCase(),
+          discCell,
+          discEur,
+          gb50Cell: sItem.cells.gb50,
+          gb50Eur,
+        });
+      }
+    }
+  }
+
+  const byTier = {};
+  const perTierCounts = {};
+  let totalCount = 0;
+
+  for (const tier of APPLE_COMBO_TIERS) {
+    const tk = tier.key;
+    const entries = [];
+    for (let sIdx = 0; sIdx < storageList.length; sIdx += 1) {
+      const s = storageList[sIdx];
+      const sEur = s.eurByTier[tk];
+      if (sEur === null) continue;
+      for (let mIdx = 0; mIdx < musicStandalone.length; mIdx += 1) {
+        const m = musicStandalone[mIdx];
+        const same = s.code === m.code;
+        entries.push({
+          way: same ? 1 : 4,
+          totalEur: sEur + m.eur,
+          sIdx,
+          mIdx,
+        });
+      }
+      for (let dIdx = 0; dIdx < musicDiscount.length; dIdx += 1) {
+        const d = musicDiscount[dIdx];
+        const same = s.code === d.code;
+        entries.push({
+          way: same ? 2 : 5,
+          totalEur: same ? sEur + d.discEur : sEur + d.gb50Eur + d.discEur,
+          sIdx,
+          mIdx: dIdx,
+        });
+      }
+    }
+    entries.sort((a, b) => {
+      if (a.totalEur !== b.totalEur) return a.totalEur - b.totalEur;
+      if (a.way !== b.way) return a.way - b.way;
+      const sa = storageList[a.sIdx].code;
+      const sb = storageList[b.sIdx].code;
+      if (sa !== sb) return sa < sb ? -1 : 1;
+      const ma = (a.way === 1 || a.way === 4 ? musicStandalone[a.mIdx] : musicDiscount[a.mIdx]).code;
+      const mb = (b.way === 1 || b.way === 4 ? musicStandalone[b.mIdx] : musicDiscount[b.mIdx]).code;
+      return ma < mb ? -1 : ma > mb ? 1 : 0;
+    });
+    byTier[tk] = entries;
+    perTierCounts[tk] = entries.length;
+    totalCount += entries.length;
+  }
+
+  const t1 = icProd?.webUpdatedAt || '';
+  const t2 = amProd?.webUpdatedAt || '';
+  const webUpdatedAt = t1 && t2 ? (t1 >= t2 ? t1 : t2) : t1 || t2 || null;
+
+  return {
+    storageList,
+    musicStandalone,
+    musicDiscount,
+    byTier,
+    perTierCounts,
+    totalCount,
+    webUpdatedAt,
+    icUpdatedAt: icProd?.webUpdatedAt || null,
+    amUpdatedAt: amProd?.webUpdatedAt || null,
+  };
+}
+
+export function comboEntryConvertedTotal(index, tierKey, entry, fx, targetCurrency = state.displayCurrency) {
+  const s = index.storageList[entry.sIdx];
+  const sVal = convertedAmount(s.cells[tierKey], fx, targetCurrency);
+  if (sVal === null) return null;
+  if (entry.way === 1 || entry.way === 4) {
+    const m = index.musicStandalone[entry.mIdx];
+    const mVal = convertedAmount(m.cell, fx, targetCurrency);
+    return mVal === null ? null : sVal + mVal;
+  }
+  const d = index.musicDiscount[entry.mIdx];
+  const dVal = convertedAmount(d.discCell, fx, targetCurrency);
+  if (dVal === null) return null;
+  if (entry.way === 2) return sVal + dVal;
+  const g50Val = convertedAmount(d.gb50Cell, fx, targetCurrency);
+  return g50Val === null ? null : sVal + g50Val + dVal;
+}
+
+export function filterAppleComboEntries(index, tierKey, filterKey = 'all', searchQuery = '') {
+  const list = index?.byTier?.[tierKey] || [];
+  const q = String(searchQuery || '').trim().toLowerCase();
+  if (filterKey === 'all' && !q) return list;
+  const out = [];
+  for (let i = 0; i < list.length; i += 1) {
+    const entry = list[i];
+    if (filterKey === 'same_region' && entry.way !== 1 && entry.way !== 2) continue;
+    if (filterKey === 'way2' && entry.way !== 2) continue;
+    if (filterKey === 'cross_region' && entry.way !== 4 && entry.way !== 5) continue;
+    const mObj = entry.way === 1 || entry.way === 4 ? index.musicStandalone[entry.mIdx] : index.musicDiscount[entry.mIdx];
+    if (filterKey === 'cn_music' && mObj.code !== 'CN') continue;
+    if (q) {
+      const sObj = index.storageList[entry.sIdx];
+      const wayMeta = COMBO_WAY_META[entry.way];
+      if (
+        !sObj.searchKey.includes(q) &&
+        !mObj.searchKey.includes(q) &&
+        !wayMeta.shortLabel.toLowerCase().includes(q)
+      ) {
+        continue;
+      }
+    }
+    out.push(entry);
+  }
+  return out;
+}
+
+let appleComboCache = null;
+
+function getAppleComboIndex() {
+  const rawIc = state.published?.products?.icloud_plus;
+  const rawAm = state.published?.products?.apple_music;
+  const fx = state.fx || state.published?.fx;
+  if (!rawIc || !rawAm || !fx?.rates) return null;
+  const ovEntries = state.overrides?.entries || {};
+  const relevantOvKeys = Object.keys(ovEntries)
+    .filter((k) => k.startsWith('icloud_plus:') || k.startsWith('apple_music:'))
+    .sort()
+    .map((k) => `${k}=${ovEntries[k]?.currency}:${ovEntries[k]?.amount}:${ovEntries[k]?.updatedAt}`)
+    .join('|');
+  const cacheKey = [
+    rawIc.webUpdatedAt || rawIc.updatedAt || '',
+    rawAm.webUpdatedAt || rawAm.updatedAt || '',
+    fx.referenceDate || '',
+    fx.updatedAt || '',
+    fx.rates.CNY?.rate || '',
+    fx.rates.HKD?.rate || '',
+    relevantOvKeys,
+  ].join('::');
+  if (appleComboCache && appleComboCache.key === cacheKey) {
+    return appleComboCache.index;
+  }
+  const icProd = applyOverridesAndGuardToProduct('icloud_plus', rawIc, state.overrides);
+  const amProd = applyOverridesAndGuardToProduct('apple_music', rawAm, state.overrides);
+  const index = buildAppleComboIndex(icProd, amProd, fx);
+  appleComboCache = { key: cacheKey, index };
+  return index;
+}
+
 const ZERO_DECIMAL_CURRENCIES = new Set([
   'BIF', 'CLP', 'DJF', 'GNF', 'ISK', 'JPY', 'KMF', 'KRW',
   'PYG', 'RWF', 'UGX', 'VND', 'VUV', 'XAF', 'XOF', 'XPF',
@@ -597,6 +880,16 @@ function showToast(msg) {
 }
 
 function activeProductRaw() {
+  if (isAppleComboProduct(state.activeProduct)) {
+    const idx = getAppleComboIndex();
+    if (!idx) return null;
+    return {
+      webUpdatedAt: idx.webUpdatedAt,
+      appleUpdatedAt: null,
+      countries: [],
+      comboIndex: idx,
+    };
+  }
   const raw = state.published?.products?.[state.activeProduct];
   if (!raw) return null;
   return applyOverridesAndGuardToProduct(state.activeProduct, raw, state.overrides);
@@ -612,6 +905,7 @@ const DEFAULT_FOOTNOTE =
 function renderHeaderAndStats(prod) {
   const cfg = PRODUCT_CONFIG[state.activeProduct];
   const isDynamic = isDynamicPlansProduct(state.activeProduct);
+  const isCombo = isAppleComboProduct(state.activeProduct);
 
   const eyebrowEl = document.getElementById('heroEyebrow');
   if (eyebrowEl) eyebrowEl.textContent = cfg.eyebrow || 'OFFICIAL WEB + APP STORE · MONTHLY ONLY';
@@ -645,12 +939,16 @@ function renderHeaderAndStats(prod) {
   const maxTiersStat = document.getElementById('maxTiersStatItem');
   if (maxTiersStat) maxTiersStat.hidden = !isDynamic;
   const verifiedOnlyLabel = document.getElementById('verifiedOnlyLabel');
-  if (verifiedOnlyLabel) verifiedOnlyLabel.hidden = isDynamic;
+  if (verifiedOnlyLabel) verifiedOnlyLabel.hidden = isDynamic || isCombo;
   const suspectOnlyLabel = document.getElementById('suspectOnlyLabel');
   if (suspectOnlyLabel) suspectOnlyLabel.hidden = hideSuspectUi;
+  const candidateLabel = document.querySelector('#candidateStatItem span');
+  if (candidateLabel) candidateLabel.textContent = isCombo ? '5 档穷举总组合数' : '覆盖地区';
   const validStatLabel = document.getElementById('validStatLabel');
   if (validStatLabel) {
-    validStatLabel.textContent = isDynamic
+    validStatLabel.textContent = isCombo
+      ? '每档升序组合数'
+      : isDynamic
       ? '含月付地区'
       : cfg.key === 'apple_one'
       ? '主表有效开放地区'
@@ -659,14 +957,28 @@ function renderHeaderAndStats(prod) {
       : '含有效月价地区';
   }
   const searchInput = document.getElementById('searchInput');
-  if (searchInput) searchInput.placeholder = isDynamic ? '搜索国家 / 代码 / 套餐' : '搜索国家 / 代码';
+  if (searchInput) {
+    searchInput.placeholder = isCombo
+      ? '搜索空间 / 音乐区'
+      : isDynamic
+      ? '搜索国家 / 代码 / 套餐'
+      : '搜索国家 / 代码';
+  }
   const footnoteEl = document.getElementById('tableFootnote');
   if (footnoteEl) footnoteEl.textContent = cfg.footnote || DEFAULT_FOOTNOTE;
   const minTitleEl = document.getElementById('minimumTitle');
-  if (minTitleEl) minTitleEl.textContent = cfg.key === 'x_subscription' ? '最低价看板（含年付总额）' : '最低月价看板';
+  if (minTitleEl) {
+    minTitleEl.textContent = isCombo
+      ? '5 档云空间最低组合看板'
+      : cfg.key === 'x_subscription'
+      ? '最低价看板（含年付总额）'
+      : '最低月价看板';
+  }
   const tableTitleEl = document.getElementById('tableTitle');
   if (tableTitleEl) {
-    tableTitleEl.textContent = isDynamic
+    tableTitleEl.textContent = isCombo
+      ? 'iCloud+ 5 档 × Apple Music 家庭五列升序穷举表'
+      : isDynamic
       ? state.tierFilter === 'all_asc'
         ? `${cfg.title} 全部月付套餐升序`
         : `${cfg.title} 各地区月付分档（由低到高）`
@@ -689,7 +1001,13 @@ function renderHeaderAndStats(prod) {
   let totalPlans = 0;
   let maxTiers = 0;
 
-  if (isDynamic) {
+  if (isCombo && prod?.comboIndex) {
+    const idx = prod.comboIndex;
+    document.getElementById('candidateCount').textContent = idx.totalCount.toLocaleString('en-US');
+    document.getElementById('validCount').textContent = (idx.perTierCounts.gb50 || 0).toLocaleString('en-US');
+    document.getElementById('suspectCount').textContent = '0';
+    document.getElementById('historyRetainedCount').textContent = '0';
+  } else if (isDynamic) {
     for (const row of countries) {
       if (row.excluded) continue;
       const n = (row.plans || []).length;
@@ -697,6 +1015,10 @@ function renderHeaderAndStats(prod) {
       totalPlans += n;
       if (n > maxTiers) maxTiers = n;
     }
+    document.getElementById('candidateCount').textContent = String(countries.length);
+    document.getElementById('validCount').textContent = String(validRegions);
+    document.getElementById('suspectCount').textContent = '0';
+    document.getElementById('historyRetainedCount').textContent = '0';
   } else {
     for (const row of countries) {
       if (row.excluded) continue;
@@ -713,12 +1035,11 @@ function renderHeaderAndStats(prod) {
       }
       if (hasValid) validRegions += 1;
     }
+    document.getElementById('candidateCount').textContent = String(countries.length);
+    document.getElementById('validCount').textContent = String(validRegions);
+    document.getElementById('suspectCount').textContent = String(suspectCells);
+    document.getElementById('historyRetainedCount').textContent = String(historyRetainedCells);
   }
-
-  document.getElementById('candidateCount').textContent = String(countries.length);
-  document.getElementById('validCount').textContent = String(validRegions);
-  document.getElementById('suspectCount').textContent = String(suspectCells);
-  document.getElementById('historyRetainedCount').textContent = String(historyRetainedCells);
   const totalPlansEl = document.getElementById('totalPlansCount');
   if (totalPlansEl) totalPlansEl.textContent = String(totalPlans);
   const maxTiersEl = document.getElementById('maxTiersCount');
@@ -774,6 +1095,7 @@ function renderHeaderAndStats(prod) {
 function renderFilterPills() {
   const cfg = PRODUCT_CONFIG[state.activeProduct];
   const isDynamic = isDynamicPlansProduct(state.activeProduct);
+  const isCombo = isAppleComboProduct(state.activeProduct);
   const host = document.getElementById('tierFilters');
   host.innerHTML = cfg.filters
     .map((f) => `<button type="button" class="tier-pill ${state.tierFilter === f.key ? 'active' : ''}" data-filter="${f.key}">${escapeHTML(f.label)}</button>`)
@@ -781,7 +1103,9 @@ function renderFilterPills() {
   host.querySelectorAll('.tier-pill').forEach((btn) => {
     btn.addEventListener('click', () => {
       state.tierFilter = btn.dataset.filter;
-      if (isDynamic) {
+      if (isCombo) {
+        state.comboPage = 1;
+      } else if (isDynamic) {
         if (state.tierFilter === 'by_region' && !state.sort) {
           state.sort = 'tier-0';
         }
@@ -1478,6 +1802,266 @@ function openDetailDialog(countryCode, channel, planKey) {
   document.getElementById('priceDetails').showModal();
 }
 
+function formatComboLocalBreakdown(index, tierKey, entry) {
+  const s = index.storageList[entry.sIdx];
+  const sc = s.cells[tierKey];
+  const sPart = formatDisneyMoney(sc.amount, sc.currency);
+  if (entry.way === 1 || entry.way === 4) {
+    const m = index.musicStandalone[entry.mIdx];
+    const mPart = formatDisneyMoney(m.cell.amount, m.cell.currency);
+    return `${sPart} + ${mPart}`;
+  }
+  const d = index.musicDiscount[entry.mIdx];
+  const dPart = formatDisneyMoney(d.discCell.amount, d.discCell.currency);
+  if (entry.way === 2) {
+    return `${sPart} + ${dPart}`;
+  }
+  const g50Part = formatDisneyMoney(d.gb50Cell.amount, d.gb50Cell.currency);
+  return `${sPart} + ${g50Part} + ${dPart}`;
+}
+
+function openAppleComboDetailDialog(tierKey, entry) {
+  const index = getAppleComboIndex();
+  if (!index || !entry) return;
+  const fx = state.fx || state.published?.fx;
+  const tierMeta = APPLE_COMBO_TIERS.find((t) => t.key === tierKey) || APPLE_COMBO_TIERS[0];
+  const wayMeta = COMBO_WAY_META[entry.way];
+  const s = index.storageList[entry.sIdx];
+  const sCell = s.cells[tierKey];
+  const isStandalone = entry.way === 1 || entry.way === 4;
+  const m = isStandalone ? index.musicStandalone[entry.mIdx] : index.musicDiscount[entry.mIdx];
+  const mCell = isStandalone ? m.cell : m.discCell;
+
+  const totalActive = comboEntryConvertedTotal(index, tierKey, entry, fx, state.displayCurrency);
+  const totalCny = comboEntryConvertedTotal(index, tierKey, entry, fx, 'CNY');
+  const totalHkd = comboEntryConvertedTotal(index, tierKey, entry, fx, 'HKD');
+  const totalEur = comboEntryConvertedTotal(index, tierKey, entry, fx, 'EUR');
+
+  const titleRegions = wayMeta.sameRegion
+    ? `${s.flag} ${s.name} (${s.code}) 同区`
+    : `${s.flag} ${s.name} (${s.code}) 空间 ＋ ${m.flag} ${m.name} (${m.code}) 音乐`;
+  document.getElementById('detailTitle').textContent = `${tierMeta.label} 组合 · ${titleRegions}`;
+
+  const sUrl = safeSourceUrl(sCell.sourceUrl);
+  const mUrl = safeSourceUrl(mCell.sourceUrl);
+  const items = [
+    {
+      label: `iCloud+ ${tierMeta.label}（${s.flag} ${s.name}）`,
+      local: formatMoney(sCell.amount, sCell.currency),
+      conv: formatConverted(convertedAmount(sCell, fx)),
+      url: sUrl,
+      extra: sCell.taxNote || '',
+    },
+  ];
+  if (entry.way === 5) {
+    const g50Url = safeSourceUrl(m.gb50Cell.sourceUrl);
+    items.push({
+      label: `iCloud+ 50 GB 撬动门票（${m.flag} ${m.name}）`,
+      local: formatMoney(m.gb50Cell.amount, m.gb50Cell.currency),
+      conv: formatConverted(convertedAmount(m.gb50Cell, fx)),
+      url: g50Url,
+      extra: '用于解锁该区 iCloud+ 专属优惠加购 Apple Music 家庭（同享该区 Apple TV+ & Arcade）',
+    });
+  }
+  items.push({
+    label: `${isStandalone ? '独立 Apple Music 家庭（6 人）' : 'iCloud+ 优惠加购 Apple Music 家庭（6 人）'}（${m.flag} ${m.name}）`,
+    local: formatMoney(mCell.amount, mCell.currency),
+    conv: formatConverted(convertedAmount(mCell, fx)),
+    url: mUrl,
+    extra: mCell.regionalFallback ? '拉美/加勒比区域参考价（脚注未单独点名该国）' : (mCell.eligibilityNote || ''),
+  });
+
+  const itemsHtml = `<div class="evidence-section"><h3>费用分项明细（共 ${items.length} 项）</h3><ul class="candidate-list">${items
+    .map(
+      (it) =>
+        `<li><strong>${escapeHTML(it.label)}</strong>：${escapeHTML(it.local)} <span class="subtle">${escapeHTML(it.conv)}</span>${it.extra ? `<div>${escapeHTML(it.extra)}</div>` : ''}${it.url ? `<div><a href="${escapeHTML(it.url)}" target="_blank" rel="noreferrer">${escapeHTML(it.url)} ↗</a></div>` : ''}</li>`,
+    )
+    .join('')}</ul></div>`;
+
+  const multiCurLine = [
+    formatConverted(totalCny, 'month', 'CNY'),
+    formatConverted(totalHkd, 'month', 'HKD'),
+    formatConverted(totalEur, 'month', 'EUR'),
+  ].join(' · ');
+
+  document.getElementById('detailBody').innerHTML = `
+    <div class="detail-price">${escapeHTML(formatConverted(totalActive))}</div>
+    <div class="detail-eur">${escapeHTML(wayMeta.fullLabel)}</div>
+    <div class="detail-reason">${escapeHTML(wayMeta.ruleNote)}</div>
+    <dl class="detail-grid">
+      <dt>三币种参考</dt><dd>${escapeHTML(multiCurLine)}</dd>
+      <dt>本地币种拆分</dt><dd>${escapeHTML(formatComboLocalBreakdown(index, tierKey, entry))}</dd>
+      <dt>实时联动来源</dt><dd>iCloud+（${escapeHTML(formatTime(index.icUpdatedAt))}）× Apple Music（${escapeHTML(formatTime(index.amUpdatedAt))}）</dd>
+    </dl>
+    ${itemsHtml}
+  `;
+
+  document.getElementById('priceDetails').showModal();
+}
+
+function renderAppleComboView(prod) {
+  const index = prod?.comboIndex;
+  const pager = document.getElementById('comboPager');
+  const excludedPanel = document.getElementById('excludedPanel');
+  if (excludedPanel) excludedPanel.hidden = true;
+  if (!index) {
+    if (pager) pager.hidden = true;
+    return;
+  }
+
+  const fx = state.fx || state.published?.fx;
+  const curMeta = displayCurrencyMeta(state.displayCurrency);
+  const filteredByTier = {};
+  let maxRows = 0;
+  let filteredTotal = 0;
+  for (const tier of APPLE_COMBO_TIERS) {
+    const arr = filterAppleComboEntries(index, tier.key, state.tierFilter, state.search);
+    filteredByTier[tier.key] = arr;
+    filteredTotal += arr.length;
+    if (arr.length > maxRows) maxRows = arr.length;
+  }
+
+  // 1. Top 5 minimum-price cards (one per storage tier, reflecting current filter/search!)
+  const grid = document.getElementById('minimumGrid');
+  grid.classList.toggle('cols-5', true);
+  grid.classList.toggle('cols-2', false);
+  grid.innerHTML = APPLE_COMBO_TIERS.map((tier) => {
+    const winner = filteredByTier[tier.key]?.[0] || null;
+    const toneClass = tier.badgeClass === 'tier-purple' ? 'purple' : tier.badgeClass === 'tier-team' ? 'teal' : '';
+    if (!winner) {
+      return `<button type="button" class="minimum-card ${toneClass}" data-combo-card-tier="${tier.key}"><div class="card-heading"><span>${escapeHTML(tier.label)} 最低组合</span><span class="source-label">升序第 1</span></div><div class="empty-minimum">当前筛选无匹配组合</div></button>`;
+    }
+    const wayMeta = COMBO_WAY_META[winner.way];
+    const s = index.storageList[winner.sIdx];
+    const m = winner.way === 1 || winner.way === 4 ? index.musicStandalone[winner.mIdx] : index.musicDiscount[winner.mIdx];
+    const regionText = wayMeta.sameRegion ? `${s.flag} ${s.name} (${s.code})` : `${s.flag} ${s.name} → ${m.flag} ${m.name}`;
+    const totalVal = comboEntryConvertedTotal(index, tier.key, winner, fx);
+    const localBreak = formatComboLocalBreakdown(index, tier.key, winner);
+    return `<button type="button" class="minimum-card ${toneClass}" data-combo-card-tier="${tier.key}">
+      <div class="card-heading"><span>${escapeHTML(tier.label)} 最低组合</span><span class="source-label">${escapeHTML(wayMeta.shortLabel)}</span></div>
+      <div class="minimum-country" title="${escapeHTML(regionText)}">${escapeHTML(regionText)}</div>
+      <div class="minimum-local">${escapeHTML(formatConverted(totalVal).replace(/^≈\s*/, '').replace(/\s*\/\s*月$/, ''))}</div>
+      <div class="minimum-eur">${escapeHTML(localBreak)}</div>
+      <span class="card-tag ${winner.way === 2 ? 'teal' : ''}">${escapeHTML(wayMeta.shortLabel)}</span>
+    </button>`;
+  }).join('');
+
+  grid.querySelectorAll('[data-combo-card-tier]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const tk = btn.dataset.comboCardTier;
+      const top = filteredByTier[tk]?.[0];
+      if (top) openAppleComboDetailDialog(tk, top);
+    });
+  });
+  document.getElementById('minimumSubtle').textContent =
+    `按${curMeta.label}实时升序 · 共 ${filteredTotal.toLocaleString('en-US')} 种匹配组合，点击卡片查看分项账单`;
+
+  // 2. Paginated 5-column ascending table
+  const pageSize = state.comboPageSize || 100;
+  const totalPages = Math.max(1, Math.ceil(maxRows / pageSize));
+  if (state.comboPage > totalPages) state.comboPage = totalPages;
+  if (state.comboPage < 1) state.comboPage = 1;
+  const startIdx = (state.comboPage - 1) * pageSize;
+  const endIdx = Math.min(maxRows, startIdx + pageSize);
+
+  const table = document.getElementById('priceTable');
+  const thead = document.getElementById('tableHead');
+  const tbody = document.getElementById('tableBody');
+  const jumpsHost = document.getElementById('tierJumpPills');
+
+  table.className = 'combo-matrix';
+  thead.innerHTML = `
+    <tr class="disney-head">
+      <th scope="col" class="rank-head">#</th>
+      ${APPLE_COMBO_TIERS.map((t) => {
+        const cnt = filteredByTier[t.key].length;
+        return `<th scope="col" class="combo-tier-head" data-combo-col="${t.key}">
+          <span class="tier-badge ${escapeHTML(t.badgeClass)}">${escapeHTML(t.badge)}</span>${escapeHTML(t.label)} 升序 ↑
+          <span class="combo-col-count">${cnt.toLocaleString('en-US')} 种</span>
+        </th>`;
+      }).join('')}
+    </tr>
+  `;
+
+  if (jumpsHost) {
+    jumpsHost.innerHTML = APPLE_COMBO_TIERS.map(
+      (t) => `<button type="button" class="jump-pill" data-jump-combo="${t.key}">${escapeHTML(t.label)}</button>`,
+    ).join('');
+    jumpsHost.querySelectorAll('[data-jump-combo]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const scrollBox = document.getElementById('priceTableScroll');
+        const targetTh = document.querySelector(`#tableHead th[data-combo-col="${btn.dataset.jumpCombo}"]`);
+        const rankTh = document.querySelector('#tableHead th.rank-head');
+        if (scrollBox && targetTh) {
+          scrollBox.scrollTo({ left: Math.max(0, targetTh.offsetLeft - (rankTh?.offsetWidth || 54)), behavior: 'smooth' });
+        }
+      });
+    });
+  }
+
+  if (maxRows === 0) {
+    tbody.innerHTML = `<tr class="empty-table"><td colspan="6">没有匹配当前筛选或搜索条件的组合。</td></tr>`;
+  } else {
+    const rowsHtml = [];
+    for (let r = startIdx; r < endIdx; r += 1) {
+      const cellsHtml = APPLE_COMBO_TIERS.map((t) => {
+        const entry = filteredByTier[t.key][r];
+        if (!entry) return `<td class="combo-cell empty-slot">—</td>`;
+        const wayMeta = COMBO_WAY_META[entry.way];
+        const s = index.storageList[entry.sIdx];
+        const isStandalone = entry.way === 1 || entry.way === 4;
+        const m = isStandalone ? index.musicStandalone[entry.mIdx] : index.musicDiscount[entry.mIdx];
+        const totalVal = comboEntryConvertedTotal(index, t.key, entry, fx);
+        const regionLabel = wayMeta.sameRegion ? `${s.flag} ${s.name}` : `${s.flag} ${s.name} → ${m.flag} ${m.name}`;
+        const localBreak = formatComboLocalBreakdown(index, t.key, entry);
+        const refTag = isStandalone && m.cell.regionalFallback ? ' · 区域参考' : '';
+        return `<td class="combo-cell">
+          <button type="button" class="combo-cell-btn" data-combo-tier="${t.key}" data-combo-pos="${r}">
+            <div class="combo-cell-top">
+              <span class="combo-total-price">${escapeHTML(formatConverted(totalVal).replace(/^≈\s*/, ''))}</span>
+              <span class="cell-badge ${wayMeta.badgeClass}">${escapeHTML(wayMeta.shortLabel)}</span>
+            </div>
+            <div class="combo-regions" title="${escapeHTML(regionLabel)}">${escapeHTML(regionLabel)}</div>
+            <div class="combo-breakdown" title="${escapeHTML(localBreak + refTag)}">${escapeHTML(localBreak + refTag)}</div>
+          </button>
+        </td>`;
+      }).join('');
+      rowsHtml.push(`<tr><td class="rank-cell">${r + 1}</td>${cellsHtml}</tr>`);
+    }
+    tbody.innerHTML = rowsHtml.join('');
+  }
+
+  tbody.querySelectorAll('.combo-cell-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const tk = btn.dataset.comboTier;
+      const pos = Number(btn.dataset.comboPos);
+      const entry = filteredByTier[tk]?.[pos];
+      if (entry) openAppleComboDetailDialog(tk, entry);
+    });
+  });
+
+  const shownRange = maxRows > 0 ? `第 ${startIdx + 1}–${endIdx} 名` : '0 条';
+  document.getElementById('tableStats').textContent =
+    `当前展示各档 ${shownRange}（单档最高 ${maxRows.toLocaleString('en-US')} 种 · 5 列合计 ${filteredTotal.toLocaleString('en-US')} / ${index.totalCount.toLocaleString('en-US')} 种 · 各自按${curMeta.label}升序）`;
+
+  // 3. Pager bar
+  if (pager) {
+    pager.hidden = maxRows === 0;
+    document.getElementById('comboPagerInfo').textContent =
+      `第 ${state.comboPage} / ${totalPages} 页 · 显示第 ${startIdx + 1}–${endIdx} 名（每档共 ${maxRows.toLocaleString('en-US')} 名）`;
+    document.getElementById('comboFirstBtn').disabled = state.comboPage <= 1;
+    document.getElementById('comboPrevBtn').disabled = state.comboPage <= 1;
+    document.getElementById('comboNextBtn').disabled = state.comboPage >= totalPages;
+    document.getElementById('comboLastBtn').disabled = state.comboPage >= totalPages;
+    const jumpInput = document.getElementById('comboJumpInput');
+    if (jumpInput) jumpInput.max = String(maxRows);
+  }
+
+  if (typeof requestAnimationFrame === 'function') {
+    requestAnimationFrame(syncScrollAssist);
+  }
+}
+
 async function saveOverride(payload) {
   const res = await fetch('/api/admin/overrides', {
     method: 'POST',
@@ -1708,9 +2292,14 @@ function renderAll() {
   const prod = activeProductRaw();
   if (!prod) return;
   const isDynamic = isDynamicPlansProduct(state.activeProduct);
+  const isCombo = isAppleComboProduct(state.activeProduct);
+  const pager = document.getElementById('comboPager');
+  if (pager && !isCombo) pager.hidden = true;
   renderHeaderAndStats(prod);
   renderFilterPills();
-  if (isDynamic) {
+  if (isCombo) {
+    renderAppleComboView(prod);
+  } else if (isDynamic) {
     renderDisneyTable(prod);
   } else {
     const cols = visibleColumns();
@@ -1720,13 +2309,21 @@ function renderAll() {
   renderFxState();
 }
 
+function ensureFixedPegRates(fxObj) {
+  if (!fxObj || !fxObj.rates) return fxObj;
+  if (!fxObj.rates.BGN) {
+    fxObj.rates.BGN = { rate: 1.95583, date: fxObj.referenceDate || null };
+  }
+  return fxObj;
+}
+
 async function refreshLiveFx() {
   try {
     const res = await fetch('/api/fx');
     if (res.ok) {
       const data = await res.json();
       if (data?.rates?.USD) {
-        state.fx = data;
+        state.fx = ensureFixedPegRates(data);
         renderAll();
       }
     }
@@ -1792,7 +2389,9 @@ async function boot() {
       const scrollBox = document.getElementById('priceTableScroll');
       if (scrollBox) scrollBox.scrollLeft = 0;
       const nextHash =
-        next === 'icloud_plus'
+        next === 'apple_combo'
+          ? '#apple-combo'
+          : next === 'icloud_plus'
           ? '#icloud-plus'
           : next === 'apple_music'
           ? '#apple-music'
@@ -1807,13 +2406,43 @@ async function boot() {
           : next === 'google_ultra'
           ? '#google-ultra'
           : '#chatgpt';
+      if (isAppleComboProduct(next)) {
+        state.comboPage = 1;
+      }
       history.replaceState(null, '', nextHash);
       renderAll();
     });
   });
 
+  document.getElementById('comboFirstBtn')?.addEventListener('click', () => {
+    state.comboPage = 1;
+    renderAll();
+  });
+  document.getElementById('comboPrevBtn')?.addEventListener('click', () => {
+    state.comboPage = Math.max(1, state.comboPage - 1);
+    renderAll();
+  });
+  document.getElementById('comboNextBtn')?.addEventListener('click', () => {
+    state.comboPage += 1;
+    renderAll();
+  });
+  document.getElementById('comboLastBtn')?.addEventListener('click', () => {
+    state.comboPage = 999999;
+    renderAll();
+  });
+  document.getElementById('comboJumpForm')?.addEventListener('submit', (ev) => {
+    ev.preventDefault();
+    const raw = Number(document.getElementById('comboJumpInput')?.value);
+    if (!Number.isFinite(raw) || raw < 1) return;
+    state.comboPage = Math.floor((raw - 1) / (state.comboPageSize || 100)) + 1;
+    renderAll();
+    const scrollBox = document.getElementById('priceTableScroll');
+    if (scrollBox) scrollBox.scrollTop = 0;
+  });
+
   document.getElementById('searchInput').addEventListener('input', (ev) => {
     state.search = ev.target.value;
+    if (isAppleComboProduct(state.activeProduct)) state.comboPage = 1;
     renderAll();
   });
   document.getElementById('verifiedOnlyInput').addEventListener('change', (ev) => {

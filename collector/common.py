@@ -150,6 +150,8 @@ def fetch_bank_of_italy_fx(
             try:
                 age = (datetime.now(timezone.utc) - datetime.fromisoformat(cached["updatedAt"])).total_seconds()
                 if 0 <= age < 1800:
+                    if isinstance(cached.get("rates"), dict) and "BGN" not in cached["rates"]:
+                        cached["rates"]["BGN"] = {"rate": 1.95583, "date": cached.get("referenceDate")}
                     return cached
             except (ValueError, TypeError, KeyError):
                 pass

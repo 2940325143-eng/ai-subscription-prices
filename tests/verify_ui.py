@@ -379,6 +379,48 @@ def main() -> int:
                     page.locator("#closeDetailsBtn").click()
                     page.locator("#searchInput").fill("")
 
+                # Switch to Apple Combo 5-column ascending brute-force explorer tab (149,640 combos)
+                page.locator("#tabAppleCombo").click()
+                page.wait_for_selector("table.combo-matrix tbody tr td.combo-cell")
+                assert not page.evaluate("document.documentElement.scrollWidth > window.innerWidth"), f"Apple Combo overflow at {vp}"
+                assert page.locator("#minimumSection").is_visible()
+                assert not page.locator("#appleUpdatedItem").is_visible()
+                assert page.locator("#minimumGrid .minimum-card").count() == 5, f"Expected 5 Apple Combo min cards at {vp}"
+                assert page.locator("#tableHead th.combo-tier-head").count() == 5, f"Expected 5 Apple Combo columns at {vp}"
+                assert page.locator("#tableBody tr").count() == 100, f"Expected 100 paginated rows on page 1 at {vp}"
+                assert page.locator("#candidateCount").inner_text().strip() == "149,640", f"Expected 149,640 combos at {vp}"
+                assert page.locator("#validCount").inner_text().strip() == "29,928", f"Expected 29,928 per-tier combos at {vp}"
+                assert page.locator("#comboPager").is_visible(), f"#comboPager must be visible at {vp}"
+
+                # Verify first 15 rows of the 2TB column (col index 3) are strictly ascending
+                tb2_prices = page.eval_on_selector_all(
+                    "#tableBody tr td:nth-child(4) .combo-total-price",
+                    "els => els.slice(0, 15).map(e => parseFloat(((e.textContent.match(/(?:¥|HK\\$|€)([0-9,]+(?:\\.[0-9]+)?)/) || [])[1] || '').replace(/,/g, '')))",
+                )
+                assert len(tb2_prices) == 15 and tb2_prices == sorted(tb2_prices), f"2TB combo column not ascending at {vp}: {tb2_prices}"
+
+                if vp["width"] == 1440:
+                    # Pagination & jump to rank 29928
+                    page.locator("#comboNextBtn").click()
+                    assert page.locator("#tableBody tr:first-child td.rank-cell").inner_text().strip() == "101"
+                    page.locator("#comboJumpInput").fill("29928")
+                    page.locator("#comboJumpForm button[type='submit']").click()
+                    assert page.locator("#tableBody tr:last-child td.rank-cell").inner_text().strip() == "29928"
+                    page.locator("#comboFirstBtn").click()
+                    assert page.locator("#tableBody tr:first-child td.rank-cell").inner_text().strip() == "1"
+
+                    # Filter: CN music only -> 174 combos per tier
+                    page.get_by_role("button", name="音乐留国区（CN）").click()
+                    assert "174 种" in page.locator("#tableHead").inner_text()
+                    page.get_by_role("button", name="全部 4 种方式").click()
+                    assert "29,928 种" in page.locator("#tableHead").inner_text()
+
+                    # Open itemized detail dialog for 2TB #1
+                    page.locator('button.combo-cell-btn[data-combo-tier="tb2"][data-combo-pos="0"]').click()
+                    combo_detail = page.locator("#detailBody").inner_text()
+                    assert "印度" in combo_detail and "三币种参考" in combo_detail and "费用分项明细" in combo_detail
+                    page.locator("#closeDetailsBtn").click()
+
                 page.close()
             browser.close()
     finally:
@@ -389,7 +431,7 @@ def main() -> int:
     unexpected_console = [m for m in console_errors if "401" not in m]
     assert not unexpected_console, f"Unexpected console errors: {unexpected_console}"
     assert not page_errors, f"Uncaught page errors: {page_errors}"
-    print("PLAYWRIGHT QA PASSED: 1440px, 903px, 390px viewports across all 8 tabs.")
+    print("PLAYWRIGHT QA PASSED: 1440px, 903px, 390px viewports across all 9 tabs (incl. 149,640-combo explorer).")
     return 0
 
 

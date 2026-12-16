@@ -2,11 +2,15 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
+  APPLE_COMBO_TIERS,
   DEFAULT_DISPLAY_CURRENCY,
   PRODUCT_CONFIG,
   applyOverridesAndGuardToProduct,
+  buildAppleComboIndex,
   buildColumns,
+  comboEntryConvertedTotal,
   convertedAmountFromPrice,
+  filterAppleComboEntries,
   flattenDisneyPlansAscending,
   formatConverted,
   formatDisneyMoney,
@@ -222,6 +226,7 @@ test('formatProductFreshness uses webUpdatedAt and appleUpdatedAt instead of sna
 });
 
 test('productFromHash resolves all 8 products and Apple service columns/filters', () => {
+  assert.equal(productFromHash('#apple-combo'), 'apple_combo');
   assert.equal(productFromHash('#icloud-plus'), 'icloud_plus');
   assert.equal(productFromHash('#apple-music'), 'apple_music');
   assert.equal(productFromHash('#apple-one'), 'apple_one');
@@ -360,4 +365,130 @@ test('display currency defaults to CNY and converts accurately across CNY, HKD, 
   assert.equal(formatConverted(1234.5, 'year', 'HKD'), '≈ HK$1,234.50 / 年');
   assert.equal(formatConverted(9.02, 'month', 'EUR'), '≈ €9.02 / 月');
   assert.equal(formatConverted(null, 'month', 'CNY'), '待更新汇率');
+});
+
+test('buildAppleComboIndex enumerates all 4 ways across 5 tiers in ascending order and syncs on updates', () => {
+  const fx = {
+    rates: {
+      EUR: { rate: 1 },
+      CNY: { rate: 7.2 },
+      HKD: { rate: 8.4 },
+      INR: { rate: 100 },
+      MXN: { rate: 20 },
+      EGP: { rate: 60 },
+    },
+  };
+  const makeIcRow = (code, name, cur, p50, p200, p2t, p6t, p12t) => ({
+    code,
+    name,
+    nameEn: code,
+    flag: '',
+    excluded: false,
+    web: {
+      cells: {
+        gb50: { status: 'ok', amount: p50, currency: cur },
+        gb200: { status: 'ok', amount: p200, currency: cur },
+        tb2: { status: 'ok', amount: p2t, currency: cur },
+        tb6: { status: 'ok', amount: p6t, currency: cur },
+        tb12: { status: 'ok', amount: p12t, currency: cur },
+      },
+    },
+  });
+  const icProd = {
+    webUpdatedAt: '2026-12-16T05:05:00Z',
+    countries: [
+      makeIcRow('IN', '印度', 'INR', 75, 219, 749, 2999, 5900),
+      makeIcRow('MX', '墨西哥', 'MXN', 17, 49, 179, 499, 999),
+      makeIcRow('CN', '中国', 'CNY', 6, 21, 68, 198, 398),
+      makeIcRow('EG', '埃及', 'EGP', 49.99, 149.99, 599.99, 1799.99, 3499.99),
+    ],
+  };
+  const amProd = {
+    webUpdatedAt: '2026-12-16T05:06:00Z',
+    countries: [
+      {
+        code: 'IN',
+        name: '印度',
+        excluded: false,
+        web: {
+          cells: {
+            musicFamily: { status: 'ok', amount: 229, currency: 'INR' },
+            icloudMusicFamily: { status: 'ok', amount: 145, currency: 'INR' },
+          },
+        },
+      },
+      {
+        code: 'CN',
+        name: '中国',
+        excluded: false,
+        web: {
+          cells: {
+            musicFamily: { status: 'ok', amount: 20, currency: 'CNY' },
+            icloudMusicFamily: { status: 'unavailable', amount: null, currency: null },
+          },
+        },
+      },
+      {
+        code: 'EG',
+        name: '埃及',
+        excluded: false,
+        web: {
+          cells: {
+            musicFamily: { status: 'pending', amount: null, currency: null },
+            icloudMusicFamily: { status: 'ok', amount: 69.99, currency: 'EGP' },
+          },
+        },
+      },
+    ],
+  };
+
+  const idx = buildAppleComboIndex(icProd, amProd, fx);
+  // 4 storage x (2 standalone + 2 discount) = 16 per tier, 80 across 5 tiers
+  assert.equal(idx.perTierCounts.tb2, 16);
+  assert.equal(idx.totalCount, 80);
+  assert.equal(idx.webUpdatedAt, '2026-12-16T05:06:00Z');
+
+  for (const tier of APPLE_COMBO_TIERS) {
+    const arr = idx.byTier[tier.key];
+    for (let i = 1; i < arr.length; i += 1) {
+      assert.ok(arr[i - 1].totalEur <= arr[i].totalEur, `${tier.key} not sorted ascending at ${i}`);
+    }
+  }
+
+  // Cheapest 2TB: IN same-region way 2 (749 + 145 = 894 INR -> 8.94 EUR -> ¥64.368)
+  const best2tb = idx.byTier.tb2[0];
+  assert.equal(best2tb.way, 2);
+  assert.equal(idx.storageList[best2tb.sIdx].code, 'IN');
+
+  // Cheapest 6TB: MX 6TB (499/20=24.95) + EG 50GB+disc ((49.99+69.99)/60=1.9996) -> way 5!
+  const best6tb = idx.byTier.tb6[0];
+  assert.equal(best6tb.way, 5);
+  assert.equal(idx.storageList[best6tb.sIdx].code, 'MX');
+  assert.equal(idx.musicDiscount[best6tb.mIdx].code, 'EG');
+
+  // CN-only music filter picks exact China standalone combos (CN 68 + CN 20 = exact ¥88.00)
+  const cn2tb = filterAppleComboEntries(idx, 'tb2', 'cn_music', '');
+  assert.equal(cn2tb.length, 4);
+  const cnSame = cn2tb.find((e) => e.way === 1);
+  assert.equal(comboEntryConvertedTotal(idx, 'tb2', cnSame, fx, 'CNY'), 88);
+
+  // Sync check 1: when iCloud+ CN 2TB drops to CNY 10, CN 2TB + EG 50GB+disc (way 5) becomes #1 immediately
+  const updatedIc = structuredClone(icProd);
+  updatedIc.webUpdatedAt = '2026-12-16T08:00:00Z';
+  updatedIc.countries.find((c) => c.code === 'CN').web.cells.tb2.amount = 10;
+  const idx2 = buildAppleComboIndex(updatedIc, amProd, fx);
+  assert.equal(idx2.webUpdatedAt, '2026-12-16T08:00:00Z');
+  assert.equal(idx2.storageList[idx2.byTier.tb2[0].sIdx].code, 'CN');
+  assert.equal(idx2.byTier.tb2[0].way, 5);
+  assert.equal(idx2.musicDiscount[idx2.byTier.tb2[0].mIdx].code, 'EG');
+
+  // Sync check 2: when Apple Music CN drops to CNY 1, CN same-region (way 1) becomes #1 immediately
+  const updatedAm = structuredClone(amProd);
+  updatedAm.webUpdatedAt = '2026-12-16T09:00:00Z';
+  updatedAm.countries.find((c) => c.code === 'CN').web.cells.musicFamily.amount = 1;
+  const idx3 = buildAppleComboIndex(updatedIc, updatedAm, fx);
+  assert.equal(idx3.webUpdatedAt, '2026-12-16T09:00:00Z');
+  assert.equal(idx3.storageList[idx3.byTier.tb2[0].sIdx].code, 'CN');
+  assert.equal(idx3.byTier.tb2[0].way, 1);
+  assert.equal(comboEntryConvertedTotal(idx3, 'tb2', idx3.byTier.tb2[0], fx, 'CNY'), 11);
 });

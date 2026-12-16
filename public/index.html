@@ -75,6 +75,9 @@
         <button id="tabAppleOne" class="product-tab" type="button" data-product="apple_one" aria-pressed="false">
           Apple One <span class="tab-badge tab-badge-slate">家庭 / 高级</span>
         </button>
+        <button id="tabAppleCombo" class="product-tab" type="button" data-product="apple_combo" aria-pressed="false">
+          iCloud+ 音乐组合 <span class="tab-badge tab-badge-gold">5 列穷举</span>
+        </button>
       </nav>
 
       <div class="coverage-strip" aria-label="数据覆盖统计">
@@ -136,6 +139,20 @@
           <thead id="tableHead"></thead>
           <tbody id="tableBody"></tbody>
         </table>
+      </div>
+
+      <div id="comboPager" class="combo-pager" hidden>
+        <span id="comboPagerInfo" class="combo-pager-info">—</span>
+        <div class="combo-pager-controls">
+          <button id="comboFirstBtn" type="button" class="assist-btn">首页</button>
+          <button id="comboPrevBtn" type="button" class="assist-btn">← 上一页</button>
+          <button id="comboNextBtn" type="button" class="assist-btn">下一页 →</button>
+          <button id="comboLastBtn" type="button" class="assist-btn">末页</button>
+          <form id="comboJumpForm" class="combo-jump-form">
+            <label>跳至第 <input id="comboJumpInput" type="number" min="1" step="1" placeholder="名次"> 名</label>
+            <button type="submit" class="assist-btn">跳转</button>
+          </form>
+        </div>
       </div>
 
       <p id="tableFootnote" class="table-footnote">
