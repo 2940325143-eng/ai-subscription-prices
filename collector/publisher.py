@@ -489,6 +489,27 @@ def _finalize_apple_web_product(
     return counts
 
 
+def _finalize_apple_gift_cards(gc_prod: dict[str, Any]) -> dict[str, Any]:
+    rows = [
+        r
+        for r in (gc_prod.get("countries") or [])
+        if isinstance(r, dict) and r.get("iapUsable") and r.get("buyUrl")
+    ]
+    gc_prod["countries"] = rows
+    hw_only = [
+        r
+        for r in (gc_prod.get("hardwareOnlyCountries") or [])
+        if isinstance(r, dict) and r.get("code")
+    ]
+    gc_prod["hardwareOnlyCountries"] = hw_only
+    return {
+        "candidateCount": len(rows),
+        "displayedCount": len(rows),
+        "validRegions": len(rows),
+        "hardwareOnlyCount": len(hw_only),
+    }
+
+
 def _finalize_claude(
     claude_prod: dict[str, Any],
     overrides: dict[str, Any],
@@ -726,6 +747,13 @@ def build_published_snapshot(
         cl_prod["appleOnly"] = True
         cl_prod["updatedAt"] = now_at
         products_payload["claude"] = cl_prod
+
+    if isinstance(raw_products.get("apple_gift_cards"), dict):
+        gc_prod = copy.deepcopy(raw_products["apple_gift_cards"])
+        gc_prod["summary"] = _finalize_apple_gift_cards(gc_prod)
+        gc_prod["webOnly"] = True
+        gc_prod["updatedAt"] = now_at
+        products_payload["apple_gift_cards"] = gc_prod
 
     for apple_web_key, apple_web_plans in APPLE_WEB_PRODUCT_PLANS.items():
         if isinstance(raw_products.get(apple_web_key), dict):

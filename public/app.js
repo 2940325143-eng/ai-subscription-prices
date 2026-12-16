@@ -204,6 +204,26 @@ export const PRODUCT_CONFIG = Object.freeze({
       { key: 'cn_music', label: '音乐留国区（CN）' },
     ]),
   }),
+  apple_gift_cards: Object.freeze({
+    key: 'apple_gift_cards',
+    mode: 'gift_cards',
+    webOnly: true,
+    disableSuspectGuard: true,
+    title: '苹果官网直售礼品卡',
+    eyebrow: 'OFFICIAL APPLE.COM DIRECT · APP STORE & IAP USABLE · 23 COUNTRIES',
+    description: '全球实测支持「苹果官网直售 Email 电子卡 + 可兑换至 App Store 应用内购与订阅」的全部 23 个国家/地区官网直购链接，点击链接即可直接跳转对应国家 Apple 官网下单。',
+    note: '',
+    footnote: '仅收录官网直售统一版 Apple Gift Card（明文支持 App Store 应用内购、iCloud+、Apple Music 及各类订阅）的 23 个国家/地区；每日 05:05 零代理自动核验苹果全球站点。表底折叠区另附 9 个官网直售但仅限买硬件、不可用于 App Store 内购的避坑地区。',
+    plans: Object.freeze([]),
+    filters: Object.freeze([
+      { key: 'all', label: '全部 23 国' },
+      { key: 'north_america', label: '北美 (2)' },
+      { key: 'apac', label: '亚太 (2)' },
+      { key: 'middle_east', label: '中东 (2)' },
+      { key: 'europe_eur', label: '欧洲 · 欧元区 (11)' },
+      { key: 'europe_non_eur', label: '欧洲 · 非欧元区 (6)' },
+    ]),
+  }),
 });
 
 export const DISPLAY_CURRENCIES = Object.freeze({
@@ -258,6 +278,7 @@ export function safeSourceUrl(value) {
 
 export function productFromHash(hash = typeof location !== 'undefined' ? location.hash : '') {
   const h = String(hash || '').toLowerCase();
+  if (h.includes('gift-card') || h.includes('gift_card') || h.includes('giftcard')) return 'apple_gift_cards';
   if (h.includes('apple-combo') || h.includes('apple_combo') || h.includes('combo')) return 'apple_combo';
   if (h.includes('icloud')) return 'icloud_plus';
   if (h.includes('apple-music') || h.includes('apple_music') || h === '#music') return 'apple_music';
@@ -278,9 +299,30 @@ export function isAppleComboProduct(productKey) {
   return PRODUCT_CONFIG[productKey]?.mode === 'apple_combo';
 }
 
+export function isGiftCardsProduct(productKey) {
+  return PRODUCT_CONFIG[productKey]?.mode === 'gift_cards';
+}
+
+export function filterAppleGiftCards(prod, filterKey = 'all', searchQuery = '') {
+  const rows = prod?.countries || [];
+  const q = String(searchQuery || '').trim().toLowerCase();
+  return rows.filter((r) => {
+    if (filterKey && filterKey !== 'all' && r.regionGroup !== filterKey) return false;
+    if (!q) return true;
+    return (
+      String(r.code || '').toLowerCase().includes(q) ||
+      String(r.name || '').toLowerCase().includes(q) ||
+      String(r.nameEn || '').toLowerCase().includes(q) ||
+      String(r.currency || '').toLowerCase().includes(q) ||
+      String(r.regionLabel || '').toLowerCase().includes(q) ||
+      String(r.buyUrl || '').toLowerCase().includes(q)
+    );
+  });
+}
+
 export function buildColumns(productKey, filterKey = 'all') {
   const cfg = PRODUCT_CONFIG[productKey];
-  if (!cfg || cfg.mode === 'dynamic_plans' || cfg.mode === 'apple_combo') return [];
+  if (!cfg || cfg.mode === 'dynamic_plans' || cfg.mode === 'apple_combo' || cfg.mode === 'gift_cards') return [];
   const groupFilters = new Set(['personal', 'team', 'monthly', 'annual', 'standard', 'large', 'standalone', 'discount', 'family', 'premier']);
   const cols = [];
   for (const plan of cfg.plans) {
@@ -929,6 +971,7 @@ function renderHeaderAndStats(prod) {
   const cfg = PRODUCT_CONFIG[state.activeProduct];
   const isDynamic = isDynamicPlansProduct(state.activeProduct);
   const isCombo = isAppleComboProduct(state.activeProduct);
+  const isGiftCards = isGiftCardsProduct(state.activeProduct);
 
   const eyebrowEl = document.getElementById('heroEyebrow');
   if (eyebrowEl) eyebrowEl.textContent = cfg.eyebrow || 'OFFICIAL WEB + APP STORE · MONTHLY ONLY';
@@ -950,12 +993,12 @@ function renderHeaderAndStats(prod) {
   const isWebOnly = Boolean(cfg.webOnly);
   const isAppleOnly = Boolean(cfg.appleOnly);
   const minSec = document.getElementById('minimumSection');
-  if (minSec) minSec.hidden = isDynamic;
+  if (minSec) minSec.hidden = isDynamic || isGiftCards;
   const webItem = document.getElementById('webUpdatedItem');
   if (webItem) webItem.hidden = isAppleOnly;
   const appleItem = document.getElementById('appleUpdatedItem');
   if (appleItem) appleItem.hidden = isDynamic || isWebOnly;
-  const hideSuspectUi = isDynamic || Boolean(cfg.disableSuspectGuard);
+  const hideSuspectUi = isDynamic || isGiftCards || Boolean(cfg.disableSuspectGuard);
   const suspectStat = document.getElementById('suspectStatItem');
   if (suspectStat) suspectStat.hidden = hideSuspectUi;
   const historyStat = document.getElementById('historyStatItem');
@@ -965,14 +1008,22 @@ function renderHeaderAndStats(prod) {
   const maxTiersStat = document.getElementById('maxTiersStatItem');
   if (maxTiersStat) maxTiersStat.hidden = !isDynamic;
   const verifiedOnlyLabel = document.getElementById('verifiedOnlyLabel');
-  if (verifiedOnlyLabel) verifiedOnlyLabel.hidden = isDynamic || isCombo;
+  if (verifiedOnlyLabel) verifiedOnlyLabel.hidden = isDynamic || isCombo || isGiftCards;
   const suspectOnlyLabel = document.getElementById('suspectOnlyLabel');
   if (suspectOnlyLabel) suspectOnlyLabel.hidden = hideSuspectUi;
   const candidateLabel = document.querySelector('#candidateStatItem span');
-  if (candidateLabel) candidateLabel.textContent = isCombo ? '5 档穷举总组合数' : '覆盖地区';
+  if (candidateLabel) {
+    candidateLabel.textContent = isGiftCards
+      ? '官网直售支持内购国家'
+      : isCombo
+      ? '5 档穷举总组合数'
+      : '覆盖地区';
+  }
   const validStatLabel = document.getElementById('validStatLabel');
   if (validStatLabel) {
-    validStatLabel.textContent = isCombo
+    validStatLabel.textContent = isGiftCards
+      ? '官网仅硬件专卡（已隔离）'
+      : isCombo
       ? '每档升序组合数'
       : isDynamic
       ? '含月付地区'
@@ -984,7 +1035,9 @@ function renderHeaderAndStats(prod) {
   }
   const searchInput = document.getElementById('searchInput');
   if (searchInput) {
-    searchInput.placeholder = isCombo
+    searchInput.placeholder = isGiftCards
+      ? '搜索国家 / 代码 / 币种'
+      : isCombo
       ? '搜索空间 / 音乐区'
       : isDynamic
       ? '搜索国家 / 代码 / 套餐'
@@ -1002,7 +1055,9 @@ function renderHeaderAndStats(prod) {
   }
   const tableTitleEl = document.getElementById('tableTitle');
   if (tableTitleEl) {
-    tableTitleEl.textContent = isCombo
+    tableTitleEl.textContent = isGiftCards
+      ? '苹果官网直售礼品卡（支持 App Store 应用内购）'
+      : isCombo
       ? 'iCloud+ 5 档 × Apple Music 家庭五列升序穷举表'
       : isDynamic
       ? state.tierFilter === 'all_asc'
@@ -1029,7 +1084,12 @@ function renderHeaderAndStats(prod) {
   let totalPlans = 0;
   let maxTiers = 0;
 
-  if (isCombo && prod?.comboIndex) {
+  if (isGiftCards) {
+    document.getElementById('candidateCount').textContent = String(countries.length);
+    document.getElementById('validCount').textContent = String((prod?.hardwareOnlyCountries || []).length);
+    document.getElementById('suspectCount').textContent = '0';
+    document.getElementById('historyRetainedCount').textContent = '0';
+  } else if (isCombo && prod?.comboIndex) {
     const idx = prod.comboIndex;
     document.getElementById('candidateCount').textContent = idx.totalCount.toLocaleString('en-US');
     document.getElementById('validCount').textContent = (idx.perTierCounts.gb50 || 0).toLocaleString('en-US');
@@ -1124,6 +1184,7 @@ function renderFilterPills() {
   const cfg = PRODUCT_CONFIG[state.activeProduct];
   const isDynamic = isDynamicPlansProduct(state.activeProduct);
   const isCombo = isAppleComboProduct(state.activeProduct);
+  const isGiftCards = isGiftCardsProduct(state.activeProduct);
   const host = document.getElementById('tierFilters');
   host.innerHTML = cfg.filters
     .map((f) => `<button type="button" class="tier-pill ${state.tierFilter === f.key ? 'active' : ''}" data-filter="${f.key}">${escapeHTML(f.label)}</button>`)
@@ -2096,6 +2157,74 @@ function renderAppleComboView(prod) {
   }
 }
 
+function renderAppleGiftCardsTable(prod) {
+  const table = document.getElementById('priceTable');
+  const thead = document.getElementById('tableHead');
+  const tbody = document.getElementById('tableBody');
+  const jumpsHost = document.getElementById('tierJumpPills');
+  const excludedPanel = document.getElementById('excludedPanel');
+
+  const rows = filterAppleGiftCards(prod, state.tierFilter, state.search);
+  const allCount = (prod?.countries || []).length;
+
+  table.className = 'giftcard-table';
+  thead.innerHTML = `
+    <tr class="disney-head">
+      <th scope="col" class="rank-head">#</th>
+      <th scope="col" class="gc-country-head">国家 / 地区</th>
+      <th scope="col" class="gc-link-head">苹果官网直购链接（点击跳转）</th>
+    </tr>
+  `;
+  if (jumpsHost) jumpsHost.innerHTML = '';
+
+  if (!rows.length) {
+    tbody.innerHTML = `<tr class="empty-table"><td colspan="3">没有匹配当前筛选或搜索条件的国家/地区。</td></tr>`;
+  } else {
+    tbody.innerHTML = rows.map((row, idx) => {
+      const safeUrl = safeSourceUrl(row.buyUrl);
+      const rangeText =
+        typeof row.minAmount === 'number' && typeof row.maxAmount === 'number' && row.currency
+          ? `${row.currency} ${row.minAmount.toLocaleString('en-US')}–${row.maxAmount.toLocaleString('en-US')}`
+          : row.currency || '';
+      const linkHtml = safeUrl
+        ? `<a class="giftcard-link" href="${escapeHTML(safeUrl)}" target="_blank" rel="noopener noreferrer"><span>${escapeHTML(safeUrl)}</span><span class="giftcard-link-cta">前往官网购买 ↗</span></a>`
+        : '—';
+      return `<tr>
+        <td class="rank-cell">${idx + 1}</td>
+        <td class="gc-country-cell">
+          <div class="gc-country-main">
+            <span class="country-flag">${escapeHTML(row.flag || '')}</span>
+            <span>${escapeHTML(row.name)}</span>
+            <span class="country-code">${escapeHTML(row.code)}</span>
+          </div>
+          <div class="gc-country-meta">
+            ${row.regionLabel ? `<span class="gc-region-pill">${escapeHTML(row.regionLabel)}</span>` : ''}
+            ${rangeText ? `<span>${escapeHTML(rangeText)}</span>` : ''}
+          </div>
+        </td>
+        <td class="gc-link-cell">${linkHtml}</td>
+      </tr>`;
+    }).join('');
+  }
+
+  document.getElementById('tableStats').textContent =
+    `显示 ${rows.length} / ${allCount} 个国家/地区（全部支持 Apple 官网直售 Email 电子卡并可用于 App Store 应用内购与订阅）`;
+
+  const hwOnly = prod?.hardwareOnlyCountries || [];
+  if (excludedPanel) {
+    excludedPanel.hidden = hwOnly.length === 0;
+    document.getElementById('excludedSummary').textContent =
+      `避坑提醒：苹果官网也直售但仅限买硬件、不能充 App Store 内购的地区（${hwOnly.length}）`;
+    document.getElementById('excludedList').innerHTML = hwOnly.length
+      ? `<div class="excluded-group"><strong>以下地区官网所售为旧版 Apple Store 硬件专卡（明文不可用于 App Store / iTunes 充值），请勿买错：</strong>${escapeHTML(hwOnly.map((r) => `${r.flag || ''} ${r.name} (${r.code})`).join('、'))}</div>`
+      : '';
+  }
+
+  if (typeof requestAnimationFrame === 'function') {
+    requestAnimationFrame(syncScrollAssist);
+  }
+}
+
 async function saveOverride(payload) {
   const res = await fetch('/api/admin/overrides', {
     method: 'POST',
@@ -2200,6 +2329,7 @@ function renderAdminBody() {
             <option value="icloud_plus">仅 iCloud+（5 档，零代理）</option>
             <option value="apple_music">仅 Apple Music 家庭（独立 + 加购，零代理）</option>
             <option value="apple_one">仅 Apple One（家庭 + 高级，零代理）</option>
+            <option value="apple_gift_cards">仅苹果直售礼品卡（23 国链接核验，零代理）</option>
           </select>
         </label>
         <label class="form-field">渠道范围
@@ -2328,11 +2458,14 @@ function renderAll() {
   if (!prod) return;
   const isDynamic = isDynamicPlansProduct(state.activeProduct);
   const isCombo = isAppleComboProduct(state.activeProduct);
+  const isGiftCards = isGiftCardsProduct(state.activeProduct);
   const pager = document.getElementById('comboPager');
   if (pager && !isCombo) pager.hidden = true;
   renderHeaderAndStats(prod);
   renderFilterPills();
-  if (isCombo) {
+  if (isGiftCards) {
+    renderAppleGiftCardsTable(prod);
+  } else if (isCombo) {
     renderAppleComboView(prod);
   } else if (isDynamic) {
     renderDisneyTable(prod);
@@ -2424,7 +2557,9 @@ async function boot() {
       const scrollBox = document.getElementById('priceTableScroll');
       if (scrollBox) scrollBox.scrollLeft = 0;
       const nextHash =
-        next === 'apple_combo'
+        next === 'apple_gift_cards'
+          ? '#apple-gift-cards'
+          : next === 'apple_combo'
           ? '#apple-combo'
           : next === 'icloud_plus'
           ? '#icloud-plus'

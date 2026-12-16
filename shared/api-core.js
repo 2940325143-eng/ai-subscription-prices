@@ -465,13 +465,14 @@ export async function handleApiRequest(request, env = {}, deps = {}) {
         'apple_music',
         'apple_one',
         'apple_services',
+        'apple_gift_cards',
       ].includes(product)
     ) {
       return jsonResponse(
         {
           ok: false,
           error:
-            'product 参数必须是 all、chatgpt、google_ultra、claude、disney_plus、netflix、x_subscription、icloud_plus、apple_music、apple_one 或 apple_services',
+            'product 参数必须是 all、chatgpt、google_ultra、claude、disney_plus、netflix、x_subscription、icloud_plus、apple_music、apple_one、apple_services 或 apple_gift_cards',
         },
         400,
       );

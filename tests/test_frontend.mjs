@@ -11,6 +11,7 @@ import {
   comboEntryConvertedTotal,
   convertedAmountFromPrice,
   filterAppleComboEntries,
+  filterAppleGiftCards,
   flattenDisneyPlansAscending,
   formatConverted,
   formatDisneyMoney,
@@ -225,7 +226,8 @@ test('formatProductFreshness uses webUpdatedAt and appleUpdatedAt instead of sna
   assert.equal(freshness.fx.text, '2026-11-20');
 });
 
-test('productFromHash resolves all 10 products and Claude / Apple service columns/filters', () => {
+test('productFromHash resolves all 11 products and Claude / Apple service / Gift Card filters', () => {
+  assert.equal(productFromHash('#apple-gift-cards'), 'apple_gift_cards');
   assert.equal(productFromHash('#apple-combo'), 'apple_combo');
   assert.equal(productFromHash('#icloud-plus'), 'icloud_plus');
   assert.equal(productFromHash('#apple-music'), 'apple_music');
@@ -282,6 +284,16 @@ test('productFromHash resolves all 10 products and Claude / Apple service column
   assert.equal(buildColumns('apple_one', 'all').length, 2);
   assert.equal(buildColumns('apple_one', 'family').length, 1);
   assert.equal(buildColumns('apple_one', 'premier').length, 1);
+
+  const gcSample = {
+    countries: [
+      { code: 'US', name: '美国', nameEn: 'United States', currency: 'USD', regionGroup: 'north_america', regionLabel: '北美', buyUrl: 'https://www.apple.com/shop/buy-giftcard/giftcard' },
+      { code: 'JP', name: '日本', nameEn: 'Japan', currency: 'JPY', regionGroup: 'apac', regionLabel: '亚太', buyUrl: 'https://www.apple.com/jp/shop/buy-giftcard/giftcard' },
+    ],
+  };
+  assert.equal(filterAppleGiftCards(gcSample, 'all', '').length, 2);
+  assert.equal(filterAppleGiftCards(gcSample, 'apac', '').length, 1);
+  assert.equal(filterAppleGiftCards(gcSample, 'all', 'jpy')[0].code, 'JP');
 });
 
 test('flattenDisneyPlansAscending and sortDisneyCountriesByTier sort strictly by EUR ascending', () => {

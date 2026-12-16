@@ -155,6 +155,22 @@ class PublisherAndMigrationTests(unittest.TestCase):
             59,
         )
 
+        # Apple official direct-sale IAP-usable Gift Cards integrity (23 countries + 9 hardware-only traps)
+        gc = pub["products"]["apple_gift_cards"]
+        self.assertTrue(gc.get("webOnly"))
+        self.assertEqual(len(gc["countries"]), 23)
+        self.assertEqual(len(gc["hardwareOnlyCountries"]), 9)
+        gc_codes = {r["code"] for r in gc["countries"]}
+        hw_codes = {r["code"] for r in gc["hardwareOnlyCountries"]}
+        for must_have in ("US", "CA", "JP", "AU", "GB", "DE", "FR", "CH", "PL", "AE", "SA"):
+            self.assertIn(must_have, gc_codes)
+        for must_exclude in ("HK", "TW", "NZ", "MY", "TH", "PH", "CZ", "HU", "CL"):
+            self.assertNotIn(must_exclude, gc_codes)
+            self.assertIn(must_exclude, hw_codes)
+        for r in gc["countries"]:
+            self.assertTrue(r["buyUrl"].startswith("https://www.apple.com/"))
+            self.assertIn("/shop/buy-giftcard/giftcard", r["buyUrl"])
+
     def test_manual_override_clears_tr_suspect_and_retains_raw_observed(self):
         pub = json.loads(PUBLISHED_PATH.read_text(encoding="utf-8"))
         products = copy.deepcopy(pub["products"])

@@ -453,6 +453,29 @@ def main() -> int:
                     assert "印度" in combo_detail and "三币种参考" in combo_detail and "费用分项明细" in combo_detail
                     page.locator("#closeDetailsBtn").click()
 
+                # Switch to Apple Direct-Sale IAP Gift Cards tab (23 countries, country + clickable buy link)
+                page.locator("#tabAppleGiftCards").click()
+                page.wait_for_selector("table.giftcard-table tbody tr a.giftcard-link")
+                assert not page.evaluate("document.documentElement.scrollWidth > window.innerWidth"), f"Apple Gift Cards overflow at {vp}"
+                assert not page.locator("#minimumSection").is_visible(), f"#minimumSection must be hidden on Apple Gift Cards at {vp}"
+                assert not page.locator("#appleUpdatedItem").is_visible(), f"#appleUpdatedItem must be hidden on Apple Gift Cards at {vp}"
+                assert page.locator("table.giftcard-table tbody tr").count() == 23, f"Expected 23 Apple Gift Card rows at {vp}"
+                assert page.locator("table.giftcard-table a.giftcard-link[target='_blank']").count() == 23, f"Expected 23 clickable external links at {vp}"
+                gc_ex = page.locator("#excludedSummary").inner_text()
+                assert "9" in gc_ex and "硬件" in gc_ex, f"Unexpected Apple Gift Cards excluded summary: {gc_ex}"
+
+                page.get_by_role("button", name="北美 (2)").click()
+                assert page.locator("table.giftcard-table tbody tr").count() == 2
+                page.get_by_role("button", name="全部 23 国").click()
+                assert page.locator("table.giftcard-table tbody tr").count() == 23
+
+                if vp["width"] == 1440:
+                    page.locator("#searchInput").fill("日本")
+                    assert page.locator("table.giftcard-table tbody tr").count() == 1
+                    jp_href = page.locator("table.giftcard-table a.giftcard-link").first.get_attribute("href")
+                    assert jp_href == "https://www.apple.com/jp/shop/buy-giftcard/giftcard", f"Unexpected JP link: {jp_href}"
+                    page.locator("#searchInput").fill("")
+
                 page.close()
             browser.close()
     finally:
@@ -463,7 +486,7 @@ def main() -> int:
     unexpected_console = [m for m in console_errors if "401" not in m]
     assert not unexpected_console, f"Unexpected console errors: {unexpected_console}"
     assert not page_errors, f"Uncaught page errors: {page_errors}"
-    print("PLAYWRIGHT QA PASSED: 1440px, 903px, 390px viewports across all 10 tabs (incl. Claude App Store 4 tiers & 149,640-combo explorer).")
+    print("PLAYWRIGHT QA PASSED: 1440px, 903px, 390px viewports across all 11 tabs (incl. Claude & 23-country Apple Gift Cards).")
     return 0
 
 

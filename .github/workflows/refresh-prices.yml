@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       product:
-        description: Product to refresh (all, chatgpt, google_ultra, claude, disney_plus, netflix, x_subscription, icloud_plus, apple_music, apple_one, apple_services)
+        description: Product to refresh (all, chatgpt, google_ultra, claude, disney_plus, netflix, x_subscription, icloud_plus, apple_music, apple_one, apple_services, apple_gift_cards)
         required: true
         default: all
         type: choice
@@ -20,6 +20,7 @@ on:
           - apple_music
           - apple_one
           - apple_services
+          - apple_gift_cards
       scope:
         description: Channel scope (apple, web, all)
         required: true

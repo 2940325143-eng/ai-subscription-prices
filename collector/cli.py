@@ -8,6 +8,7 @@ import sys
 import threading
 
 from collector import (
+    apple_gift_cards,
     apple_services_web,
     chatgpt_apple,
     chatgpt_web,
@@ -56,6 +57,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
             "apple_music",
             "apple_one",
             "apple_services",
+            "apple_gift_cards",
         ),
         default="all",
     )
@@ -107,7 +109,7 @@ def run_collection(args: argparse.Namespace) -> int:
         "chatgpt": copy.deepcopy(existing["products"]["chatgpt"]),
         "google_ultra": copy.deepcopy(existing["products"]["google_ultra"]),
     }
-    for extra_key in ("claude", "disney_plus", "netflix", "x_subscription", "icloud_plus", "apple_music", "apple_one"):
+    for extra_key in ("claude", "disney_plus", "netflix", "x_subscription", "icloud_plus", "apple_music", "apple_one", "apple_gift_cards"):
         if isinstance(existing["products"].get(extra_key), dict):
             products_out[extra_key] = copy.deepcopy(existing["products"][extra_key])
 
@@ -117,6 +119,7 @@ def run_collection(args: argparse.Namespace) -> int:
     do_disney = args.product in {"all", "disney_plus"}
     do_netflix = args.product in {"all", "netflix"}
     do_x_sub = args.product in {"all", "x_subscription"}
+    do_gift_cards = args.product in {"all", "apple_gift_cards"}
     selected_apple_services: set[str] = set()
     if args.product in {"all", "apple_services"}:
         selected_apple_services = {"icloud_plus", "apple_music", "apple_one"}
@@ -349,6 +352,14 @@ def run_collection(args: argparse.Namespace) -> int:
         for k, v in collected_ap.items():
             products_out[k] = v
 
+    # Apple official direct-sale IAP-usable Gift Card verification (zero residential proxy)
+    if do_gift_cards:
+        products_out["apple_gift_cards"] = apple_gift_cards.collect_all(
+            existing=products_out.get("apple_gift_cards"),
+            workers=max(1, min(10, args.workers)),
+            emit=emit,
+        )
+
     ledger = load_ledger(LEDGER_PATH)
     overrides = load_overrides(OVERRIDES_PATH)
     update_ledger_for = set()
@@ -373,6 +384,7 @@ def run_collection(args: argparse.Namespace) -> int:
     ic_summary = (snapshot["products"].get("icloud_plus") or {}).get("summary") or {}
     am_summary = (snapshot["products"].get("apple_music") or {}).get("summary") or {}
     ao_summary = (snapshot["products"].get("apple_one") or {}).get("summary") or {}
+    gc_summary = (snapshot["products"].get("apple_gift_cards") or {}).get("summary") or {}
     emit(
         f"发布完成：ChatGPT 有效 {snapshot['products']['chatgpt']['summary']['validRegions']} 区，"
         f"Google Ultra 有效 {snapshot['products']['google_ultra']['summary']['validRegions']} 区，"
@@ -382,7 +394,8 @@ def run_collection(args: argparse.Namespace) -> int:
         f"X Subscription 有效 {x_summary.get('validRegions', 0)} 区，"
         f"iCloud+ 有效 {ic_summary.get('validRegions', 0)} 区，"
         f"Apple Music 家庭有效 {am_summary.get('validRegions', 0)} 区，"
-        f"Apple One 有效 {ao_summary.get('validRegions', 0)} 区"
+        f"Apple One 有效 {ao_summary.get('validRegions', 0)} 区，"
+        f"苹果直售礼品卡 {gc_summary.get('validRegions', 0)} 国"
     )
     return 0
 
