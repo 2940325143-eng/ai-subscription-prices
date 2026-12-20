@@ -226,13 +226,15 @@ test('formatProductFreshness uses webUpdatedAt and appleUpdatedAt instead of sna
   assert.equal(freshness.fx.text, '2026-11-20');
 });
 
-test('productFromHash resolves all 11 products and Claude / Apple service / Gift Card filters', () => {
+test('productFromHash resolves all 12 products and Claude / Apple service / Gift Card filters', () => {
   assert.equal(productFromHash('#apple-gift-cards'), 'apple_gift_cards');
   assert.equal(productFromHash('#apple-combo'), 'apple_combo');
   assert.equal(productFromHash('#icloud-plus'), 'icloud_plus');
   assert.equal(productFromHash('#apple-music'), 'apple_music');
   assert.equal(productFromHash('#apple-one'), 'apple_one');
   assert.equal(productFromHash('#x-subscription'), 'x_subscription');
+  assert.equal(productFromHash('#hbo-max'), 'hbo_max');
+  assert.equal(productFromHash('#max'), 'hbo_max');
   assert.equal(productFromHash('#netflix'), 'netflix');
   assert.equal(productFromHash('#disney-plus'), 'disney_plus');
   assert.equal(productFromHash('#disney'), 'disney_plus');

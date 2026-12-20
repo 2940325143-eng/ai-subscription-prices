@@ -16,6 +16,7 @@ from collector import (
     disney_web,
     google_apple,
     google_web,
+    hbo_max_web,
     netflix_web,
     x_subscription_direct,
 )
@@ -41,7 +42,7 @@ from collector.publisher import (
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        description="Collect ChatGPT, Google AI Ultra, Claude, Disney+, Netflix, X Subscription & Apple services global prices."
+        description="Collect ChatGPT, Google AI Ultra, Claude, Disney+, Netflix, HBO Max, X Subscription & Apple services global prices."
     )
     parser.add_argument(
         "--product",
@@ -52,6 +53,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
             "claude",
             "disney_plus",
             "netflix",
+            "hbo_max",
             "x_subscription",
             "icloud_plus",
             "apple_music",
@@ -109,7 +111,7 @@ def run_collection(args: argparse.Namespace) -> int:
         "chatgpt": copy.deepcopy(existing["products"]["chatgpt"]),
         "google_ultra": copy.deepcopy(existing["products"]["google_ultra"]),
     }
-    for extra_key in ("claude", "disney_plus", "netflix", "x_subscription", "icloud_plus", "apple_music", "apple_one", "apple_gift_cards"):
+    for extra_key in ("claude", "disney_plus", "netflix", "hbo_max", "x_subscription", "icloud_plus", "apple_music", "apple_one", "apple_gift_cards"):
         if isinstance(existing["products"].get(extra_key), dict):
             products_out[extra_key] = copy.deepcopy(existing["products"][extra_key])
 
@@ -118,6 +120,7 @@ def run_collection(args: argparse.Namespace) -> int:
     do_claude = args.product in {"all", "claude"}
     do_disney = args.product in {"all", "disney_plus"}
     do_netflix = args.product in {"all", "netflix"}
+    do_hbo_max = args.product in {"all", "hbo_max"}
     do_x_sub = args.product in {"all", "x_subscription"}
     do_gift_cards = args.product in {"all", "apple_gift_cards"}
     selected_apple_services: set[str] = set()
@@ -295,6 +298,33 @@ def run_collection(args: argparse.Namespace) -> int:
             emit=emit,
         )
 
+    # HBO Max official website direct collection (zero residential proxy traffic)
+    if do_hbo_max:
+        merged_entries_hbo: dict[str, dict] = {}
+        for pk in ("chatgpt", "google_ultra", "disney_plus", "netflix"):
+            prod_doc = products_out.get(pk) or {}
+            for r in prod_doc.get("countries", []):
+                code = str(r.get("code") or "").upper()
+                if not code:
+                    continue
+                if code not in merged_entries_hbo:
+                    merged_entries_hbo[code] = {
+                        "code": code,
+                        "name": r.get("name") or code,
+                        "nameEn": r.get("nameEn") or r.get("name") or code,
+                        "flag": r.get("flag") or "",
+                    }
+                elif not merged_entries_hbo[code].get("nameEn") and r.get("nameEn"):
+                    merged_entries_hbo[code]["nameEn"] = r["nameEn"]
+        products_out["hbo_max"] = hbo_max_web.collect_all(
+            country_entries=list(merged_entries_hbo.values()),
+            existing=products_out.get("hbo_max"),
+            target_countries=target_filter or None,
+            mode=args.mode,
+            workers=max(1, min(8, args.workers)),
+            emit=emit,
+        )
+
     # The X Subscription official direct catalog collection (zero residential proxy, no Apple Top-10)
     if do_x_sub:
         merged_entries_x: dict[str, dict] = {}
@@ -380,6 +410,7 @@ def run_collection(args: argparse.Namespace) -> int:
     claude_summary = (snapshot["products"].get("claude") or {}).get("summary") or {}
     disney_summary = (snapshot["products"].get("disney_plus") or {}).get("summary") or {}
     netflix_summary = (snapshot["products"].get("netflix") or {}).get("summary") or {}
+    hbo_summary = (snapshot["products"].get("hbo_max") or {}).get("summary") or {}
     x_summary = (snapshot["products"].get("x_subscription") or {}).get("summary") or {}
     ic_summary = (snapshot["products"].get("icloud_plus") or {}).get("summary") or {}
     am_summary = (snapshot["products"].get("apple_music") or {}).get("summary") or {}
@@ -391,6 +422,7 @@ def run_collection(args: argparse.Namespace) -> int:
         f"Claude 有效 {claude_summary.get('validRegions', 0)} 区（{claude_summary.get('appleValidCells', 0)} 个价格点），"
         f"Disney+ 有效 {disney_summary.get('validRegions', 0)} 区（{disney_summary.get('totalPlans', 0)} 个月付套餐），"
         f"Netflix 有效 {netflix_summary.get('validRegions', 0)} 区（{netflix_summary.get('totalPlans', 0)} 个月付套餐），"
+        f"HBO Max 有效 {hbo_summary.get('validRegions', 0)} 区（{hbo_summary.get('totalPlans', 0)} 个月付套餐），"
         f"X Subscription 有效 {x_summary.get('validRegions', 0)} 区，"
         f"iCloud+ 有效 {ic_summary.get('validRegions', 0)} 区，"
         f"Apple Music 家庭有效 {am_summary.get('validRegions', 0)} 区，"

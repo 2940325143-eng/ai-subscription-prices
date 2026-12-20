@@ -326,6 +326,41 @@ def main() -> int:
                     assert "help.netflix.com" in nf_detail, "Netflix detail modal missing official help.netflix.com link"
                     page.locator("#closeDetailsBtn").click()
 
+                # Switch to HBO Max tab (dynamic tiers, zero-proxy hbomax.com, hidden min cards + global ascending filter)
+                page.locator("#tabHboMax").click()
+                page.wait_for_selector("#tableHead th.disney-tier-head")
+                assert not page.evaluate("document.documentElement.scrollWidth > window.innerWidth"), f"HBO Max by_region overflow at {vp}"
+                assert not page.locator("#minimumSection").is_visible(), f"#minimumSection must be hidden on HBO Max at {vp}"
+                assert not page.locator("#appleUpdatedItem").is_visible(), f"#appleUpdatedItem must be hidden on HBO Max at {vp}"
+                hbo_headers = page.locator("#tableHead th.disney-tier-head").all_inner_texts()
+                assert len(hbo_headers) >= 5 and hbo_headers[0].strip() == "档位 1", f"Unexpected HBO Max headers at {vp}: {hbo_headers}"
+
+                page.locator("#searchInput").fill("美国")
+                us_hbo_vals = page.eval_on_selector_all(
+                    "#tableBody tr:first-child td.disney-plan-cell .eur-price",
+                    "els => els.map(e => parseFloat(((e.textContent.match(/(?:¥|HK\\$|€)([0-9,]+(?:\\.[0-9]+)?)/) || [])[1] || '').replace(/,/g, '')))",
+                )
+                assert len(us_hbo_vals) == 5 and us_hbo_vals == sorted(us_hbo_vals), f"US HBO Max tiers invalid at {vp}: {us_hbo_vals}"
+                page.locator("#searchInput").fill("")
+
+                page.get_by_role("button", name="全部套餐升序（低→高）").click()
+                page.wait_for_selector("table.disney-flat tbody tr.disney-flat-row")
+                assert not page.evaluate("document.documentElement.scrollWidth > window.innerWidth"), f"HBO Max all_asc overflow at {vp}"
+                hbo_flat_count = page.locator("tbody tr.disney-flat-row").count()
+                assert hbo_flat_count >= 300, f"Expected >= 300 HBO Max monthly plans, got {hbo_flat_count}"
+                hbo_top20 = page.eval_on_selector_all(
+                    "tbody tr.disney-flat-row td:last-child",
+                    "els => els.slice(0, 20).map(e => parseFloat(((e.textContent.match(/(?:¥|HK\\$|€)([0-9,]+(?:\\.[0-9]+)?)/) || [])[1] || '').replace(/,/g, '')))",
+                )
+                assert len(hbo_top20) == 20 and hbo_top20 == sorted(hbo_top20), f"HBO Max global ascending list not sorted at {vp}: {hbo_top20}"
+
+                if vp["width"] == 1440:
+                    page.locator("tbody tr.disney-flat-row").first.click()
+                    hbo_detail = page.locator("#detailBody").inner_text()
+                    assert "hbomax.com" in hbo_detail, "HBO Max detail modal missing official hbomax.com link"
+                    assert "已自动排除项" in hbo_detail, "HBO Max detail modal missing excluded plans section"
+                    page.locator("#closeDetailsBtn").click()
+
                 # Switch to The X Subscription tab (5 plans x 2 channels = 10 columns, incl. Premium Annual)
                 page.locator("#tabXSubscription").click()
                 page.wait_for_selector("text=Premium 年付")
@@ -486,7 +521,7 @@ def main() -> int:
     unexpected_console = [m for m in console_errors if "401" not in m]
     assert not unexpected_console, f"Unexpected console errors: {unexpected_console}"
     assert not page_errors, f"Uncaught page errors: {page_errors}"
-    print("PLAYWRIGHT QA PASSED: 1440px, 903px, 390px viewports across all 11 tabs (incl. Claude & 23-country Apple Gift Cards).")
+    print("PLAYWRIGHT QA PASSED: 1440px, 903px, 390px viewports across all 12 tabs (incl. HBO Max, Claude & 23-country Apple Gift Cards).")
     return 0
 
 

@@ -109,6 +109,7 @@ h2 { font-size: 19px; letter-spacing: -.3px; }
 .tab-badge-amber { background: #fbeae2; color: #a6441d; }
 .tab-badge-teal { background: var(--teal-bg); color: var(--teal); }
 .tab-badge-red { background: #fdecec; color: #b91c1c; }
+.tab-badge-indigo { background: #e9ecff; color: #3642a8; }
 .tab-badge-dark { background: #eaeef5; color: #2d384b; }
 .tab-badge-sky { background: #e6f4fe; color: #0369a1; }
 .tab-badge-pink { background: #fce7f3; color: #be185d; }

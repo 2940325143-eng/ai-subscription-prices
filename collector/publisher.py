@@ -724,7 +724,7 @@ def build_published_snapshot(
         "chatgpt": chatgpt_prod,
         "google_ultra": google_prod,
     }
-    for dyn_key in ("disney_plus", "netflix"):
+    for dyn_key in ("disney_plus", "netflix", "hbo_max"):
         if isinstance(raw_products.get(dyn_key), dict):
             dyn_prod = copy.deepcopy(raw_products[dyn_key])
             dyn_prod["summary"] = _finalize_dynamic_plans(dyn_prod, fx)
@@ -779,7 +779,7 @@ def build_published_snapshot(
     return {
         "schemaVersion": 2,
         "updatedAt": now_at,
-        "patrolSchedule": "每天北京时间 05:05 自动直连巡检 Apple（含 Claude / iCloud+ / Apple Music / Apple One）、Disney+、Netflix 与 X Subscription（零住宅代理流量）",
+        "patrolSchedule": "每天北京时间 05:05 自动直连巡检 Apple（含 Claude / iCloud+ / Apple Music / Apple One / 官网直售礼品卡）、Disney+、Netflix、HBO Max 与 X Subscription（零住宅代理流量）",
         "fx": fx_clean,
         "products": products_payload,
     }

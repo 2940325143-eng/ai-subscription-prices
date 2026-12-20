@@ -1,4 +1,4 @@
-/* Unified global cloud subscription price explorer (10 products / views) */
+/* Unified global cloud subscription price explorer (12 products / views) */
 
 export const PRODUCT_CONFIG = Object.freeze({
   chatgpt: Object.freeze({
@@ -85,6 +85,20 @@ export const PRODUCT_CONFIG = Object.freeze({
     eyebrow: 'OFFICIAL NETFLIX.COM · MONTHLY ONLY',
     description: '直连 help.netflix.com 官方定价页采集全球 208 个有效国家/地区月付套餐（自动隔离 Extra Member 额外成员费与停售旧档），展示本地月付金额并按各区价格由低到高排列，支持全部套餐折算升序筛选。',
     footnote: '点击任意套餐查看官方权益说明、原始月付文本与已排除项（如 Extra Member 额外成员费、已停售 Basic 档）。所有价格直接采集自 help.netflix.com 官方定价页，零住宅代理消耗，每日 05:05 自动同步。',
+    note: '',
+    plans: Object.freeze([]),
+    filters: Object.freeze([
+      { key: 'by_region', label: '按地区分档（由低到高）' },
+      { key: 'all_asc', label: '全部套餐升序（低→高）' },
+    ]),
+  }),
+  hbo_max: Object.freeze({
+    key: 'hbo_max',
+    mode: 'dynamic_plans',
+    title: 'HBO Max',
+    eyebrow: 'OFFICIAL HBOMAX.COM · MONTHLY ONLY',
+    description: '零住宅代理直连 www.hbomax.com 各地区官网采集全球有效月付套餐（含独立套餐与含 HBO Max 月付捆绑包，自动剔除 12 期年付合约、季付/年付与纯体育包），展示本地月付金额并按各区价格由低到高排列，支持全部套餐折算升序筛选。',
+    footnote: '点击任意套餐查看官方权益说明、原始月付文本与已排除项（如 Anual en cuotas / Saver 12 期合约价、季付/年付、以及不含 HBO Max 的纯 TNT Sports 体育包）。所有价格直接采集自 www.hbomax.com 官方页面，零住宅代理消耗，每日 05:05 自动同步。',
     note: '',
     plans: Object.freeze([]),
     filters: Object.freeze([
@@ -284,6 +298,7 @@ export function productFromHash(hash = typeof location !== 'undefined' ? locatio
   if (h.includes('apple-music') || h.includes('apple_music') || h === '#music') return 'apple_music';
   if (h.includes('apple-one') || h.includes('apple_one')) return 'apple_one';
   if (h.includes('x-sub') || h.includes('x_sub') || h === '#x') return 'x_subscription';
+  if (h.includes('hbo') || h === '#max') return 'hbo_max';
   if (h.includes('netflix')) return 'netflix';
   if (h.includes('disney')) return 'disney_plus';
   if (h.includes('claude')) return 'claude';
@@ -1683,6 +1698,9 @@ const EXCLUDED_REASON_LABELS = {
   extra_member: 'Extra Member 额外成员费',
   discontinued_or_legacy: '官方已停售 / Legacy 旧套餐',
   no_disney_plus: '不含 Disney+ 服务',
+  no_hbo_max: '不含 HBO Max 服务（如纯体育附加包）',
+  annual_installment_plan: '12 期年付合约（按月扣款，非真月付）',
+  non_monthly_plan: '季付 / 年付（非月付）',
   no_monthly_price: '无月付标价',
 };
 
@@ -2318,12 +2336,13 @@ function renderAdminBody() {
       <form id="dispatchRefreshForm" class="form-grid">
         <label class="form-field">产品
           <select name="product">
-            <option value="all">全部（ChatGPT + Google + Claude + Disney+ + Netflix + X + Apple 三页）</option>
+            <option value="all">全部（ChatGPT + Google + Claude + Disney+ + Netflix + HBO Max + X + Apple）</option>
             <option value="chatgpt">仅 ChatGPT（7 档）</option>
             <option value="google_ultra">仅 Google AI Ultra（2 档）</option>
             <option value="claude">仅 Claude（App Store 4 档，零代理）</option>
             <option value="disney_plus">仅 Disney+（官网直连，零代理）</option>
             <option value="netflix">仅 Netflix（官网直连，零代理）</option>
+            <option value="hbo_max">仅 HBO Max（官网直连，零代理）</option>
             <option value="x_subscription">仅 The X Subscription（官方目录直连，零代理）</option>
             <option value="apple_services">Apple 三页全刷（iCloud+ / Music 家庭 / Apple One，零代理）</option>
             <option value="icloud_plus">仅 iCloud+（5 档，零代理）</option>
@@ -2569,6 +2588,8 @@ async function boot() {
           ? '#apple-one'
           : next === 'x_subscription'
           ? '#x-subscription'
+          : next === 'hbo_max'
+          ? '#hbo-max'
           : next === 'netflix'
           ? '#netflix'
           : next === 'disney_plus'

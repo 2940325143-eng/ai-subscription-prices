@@ -460,6 +460,7 @@ export async function handleApiRequest(request, env = {}, deps = {}) {
         'claude',
         'disney_plus',
         'netflix',
+        'hbo_max',
         'x_subscription',
         'icloud_plus',
         'apple_music',
@@ -472,7 +473,7 @@ export async function handleApiRequest(request, env = {}, deps = {}) {
         {
           ok: false,
           error:
-            'product 参数必须是 all、chatgpt、google_ultra、claude、disney_plus、netflix、x_subscription、icloud_plus、apple_music、apple_one、apple_services 或 apple_gift_cards',
+            'product 参数必须是 all、chatgpt、google_ultra、claude、disney_plus、netflix、hbo_max、x_subscription、icloud_plus、apple_music、apple_one、apple_services 或 apple_gift_cards',
         },
         400,
       );

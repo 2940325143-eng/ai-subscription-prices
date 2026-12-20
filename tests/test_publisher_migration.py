@@ -92,6 +92,25 @@ class PublisherAndMigrationTests(unittest.TestCase):
             amounts = [p["amount"] for p in row["plans"]]
             self.assertEqual(amounts, sorted(amounts), f"Netflix {row['code']} not sorted ascending")
 
+        # HBO Max snapshot integrity
+        hbo = pub["products"]["hbo_max"]
+        self.assertEqual(hbo["summary"]["errorRegions"], 0)
+        self.assertGreaterEqual(hbo["summary"]["validRegions"], 120)
+        self.assertGreaterEqual(hbo["summary"]["totalPlans"], 300)
+        for row in hbo["countries"]:
+            if row.get("excluded"):
+                continue
+            amounts = [p["amount"] for p in row["plans"]]
+            self.assertEqual(amounts, sorted(amounts), f"HBO Max {row['code']} not sorted ascending")
+        us_hbo = next(r for r in hbo["countries"] if r["code"] == "US")
+        self.assertEqual([p["amount"] for p in us_hbo["plans"]], [10.99, 18.49, 21.99, 22.99, 34.99])
+        br_hbo = next(r for r in hbo["countries"] if r["code"] == "BR")
+        self.assertEqual(br_hbo["plans"][0]["amount"], 36.9)
+        gb_hbo = next(r for r in hbo["countries"] if r["code"] == "GB")
+        self.assertNotIn(30.99, [p["amount"] for p in gb_hbo["plans"]])
+        mm_hbo = next(r for r in hbo["countries"] if r["code"] == "MM")
+        self.assertEqual([p["amount"] for p in mm_hbo["plans"]], [4.99, 7.49])
+
         # The X Subscription snapshot integrity
         xs = pub["products"]["x_subscription"]
         self.assertEqual(len(xs["countries"]), 212)
