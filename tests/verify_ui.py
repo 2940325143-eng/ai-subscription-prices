@@ -459,6 +459,8 @@ def main() -> int:
                 total_combos = int(page.locator("#candidateCount").inner_text().strip().replace(",", ""))
                 per_tier_combos = int(page.locator("#validCount").inner_text().strip().replace(",", ""))
                 assert per_tier_combos > 20000 and total_combos == per_tier_combos * 5, f"Unexpected combo counts {total_combos} / {per_tier_combos} at {vp}"
+                note_text = page.locator("#sectionNote").inner_text()
+                assert f"{total_combos:,}" in note_text and f"#{per_tier_combos:,}" in note_text, f"Stale Apple Combo copy at {vp}: {note_text}"
                 assert page.locator("#comboPager").is_visible(), f"#comboPager must be visible at {vp}"
 
                 # Verify first 15 rows of the 2TB column (col index 3) are strictly ascending

@@ -201,9 +201,9 @@ export const PRODUCT_CONFIG = Object.freeze({
     disableSuspectGuard: true,
     title: 'iCloud+ × Apple Music 组合穷举',
     eyebrow: 'LIVE COMBINATORIAL EXPLORER · 5 TIERS × 4 WAYS · AUTO-SYNCED',
-    description: '实时联动 iCloud+（5 档全地区）与 Apple Music 家庭（独立 76 区 + iCloud+ 加购 96 区），穷举除 Apple One 外的全部 4 种组合方式（同区双独购、同区加购、跨区独立、跨区 50GB 撬动加购），按 50 GB / 200 GB / 2 TB / 6 TB / 12 TB 五列各自升序排列。',
-    note: '每当 iCloud+、Apple Music 家庭、汇率或人工校准更新时自动同步重算全部 149,640 种组合。点击顶部最低价卡片或任意表格单元查看分项账单、官方直达链接与 Apple 家庭共享跨区规则；支持底部翻页或跳至任意名次（#1 – #29,928）。',
-    footnote: '4 种组合方式：方式 1 同区双独购（76/档）、方式 2 同区加购（96/档，附赠 Apple TV+ & Arcade）、方式 4 跨区空间+独立音乐（13,148/档）、方式 5 跨区空间+50GB 撬动加购（16,608/档，附赠 B 区 TV+ & Arcade）。数据 100% 实时派生自本站 iCloud+ 与 Apple Music 家庭最新数据。',
+    description: '实时联动 iCloud+（5 档全地区）与 Apple Music 家庭（独立 + iCloud+ 加购），穷举除 Apple One 外的全部 4 种组合方式（同区双独购、同区加购、跨区独立、跨区 50GB 撬动加购），按 50 GB / 200 GB / 2 TB / 6 TB / 12 TB 五列各自升序排列。',
+    note: '每当 iCloud+、Apple Music 家庭、汇率或人工校准更新时自动同步重算全部组合。点击顶部最低价卡片或任意表格单元查看分项账单、官方直达链接与 Apple 家庭共享跨区规则；支持底部翻页或跳至任意名次。',
+    footnote: '4 种组合方式：方式 1 同区双独购、方式 2 同区加购（附赠 Apple TV+ & Arcade）、方式 4 跨区空间+独立音乐、方式 5 跨区空间+50GB 撬动加购（附赠 B 区 TV+ & Arcade）。数据 100% 实时派生自本站 iCloud+ 与 Apple Music 家庭最新数据。',
     plans: Object.freeze([
       { key: 'gb50', label: '50 GB', badge: '50GB', badgeClass: '' },
       { key: 'gb200', label: '200 GB', badge: '200GB', badgeClass: '' },
@@ -772,16 +772,47 @@ export function buildAppleComboIndex(icProd, amProd, fx) {
   const t2 = amProd?.webUpdatedAt || '';
   const webUpdatedAt = t1 && t2 ? (t1 >= t2 ? t1 : t2) : t1 || t2 || null;
 
+  const wayCounts = { 1: 0, 2: 0, 4: 0, 5: 0 };
+  for (const entry of byTier.gb50 || []) {
+    wayCounts[entry.way] = (wayCounts[entry.way] || 0) + 1;
+  }
+
   return {
     storageList,
     musicStandalone,
     musicDiscount,
     byTier,
     perTierCounts,
+    wayCounts,
     totalCount,
     webUpdatedAt,
     icUpdatedAt: icProd?.webUpdatedAt || null,
     amUpdatedAt: amProd?.webUpdatedAt || null,
+  };
+}
+
+export function formatAppleComboCopy(idx) {
+  if (!idx) {
+    return {
+      description: PRODUCT_CONFIG.apple_combo.description,
+      note: PRODUCT_CONFIG.apple_combo.note,
+      footnote: PRODUCT_CONFIG.apple_combo.footnote,
+    };
+  }
+  const icCount = (idx.storageList || []).length;
+  const famCount = (idx.musicStandalone || []).length;
+  const discCount = (idx.musicDiscount || []).length;
+  const totalText = Number(idx.totalCount || 0).toLocaleString('en-US');
+  const perTierText = Number(idx.perTierCounts?.gb50 || 0).toLocaleString('en-US');
+  const wc = idx.wayCounts || {};
+  const w1 = Number(wc[1] || 0).toLocaleString('en-US');
+  const w2 = Number(wc[2] || 0).toLocaleString('en-US');
+  const w4 = Number(wc[4] || 0).toLocaleString('en-US');
+  const w5 = Number(wc[5] || 0).toLocaleString('en-US');
+  return {
+    description: `实时联动 iCloud+（5 档全 ${icCount} 区）与 Apple Music 家庭（独立 ${famCount} 区 + iCloud+ 加购 ${discCount} 区），穷举除 Apple One 外的全部 4 种组合方式（同区双独购、同区加购、跨区独立、跨区 50GB 撬动加购），按 50 GB / 200 GB / 2 TB / 6 TB / 12 TB 五列各自升序排列。`,
+    note: `每当 iCloud+、Apple Music 家庭、汇率或人工校准更新时自动同步重算全部 ${totalText} 种组合。点击顶部最低价卡片或任意表格单元查看分项账单、官方直达链接与 Apple 家庭共享跨区规则；支持底部翻页或跳至任意名次（#1 – #${perTierText}）。`,
+    footnote: `4 种组合方式：方式 1 同区双独购（${w1}/档）、方式 2 同区加购（${w2}/档，附赠 Apple TV+ & Arcade）、方式 4 跨区空间+独立音乐（${w4}/档）、方式 5 跨区空间+50GB 撬动加购（${w5}/档，附赠 B 区 TV+ & Arcade）。数据 100% 实时派生自本站 iCloud+ 与 Apple Music 家庭最新数据。`,
   };
 }
 
@@ -989,10 +1020,11 @@ function renderHeaderAndStats(prod) {
   const isCombo = isAppleComboProduct(state.activeProduct);
   const isGiftCards = isGiftCardsProduct(state.activeProduct);
 
+  const comboCopy = isCombo ? formatAppleComboCopy(prod?.comboIndex) : null;
   const eyebrowEl = document.getElementById('heroEyebrow');
   if (eyebrowEl) eyebrowEl.textContent = cfg.eyebrow || 'OFFICIAL WEB + APP STORE · MONTHLY ONLY';
-  document.getElementById('heroDescription').textContent = cfg.description;
-  document.getElementById('sectionNote').textContent = cfg.note;
+  document.getElementById('heroDescription').textContent = comboCopy ? comboCopy.description : cfg.description;
+  document.getElementById('sectionNote').textContent = comboCopy ? comboCopy.note : cfg.note;
 
   document.querySelectorAll('.product-tab').forEach((btn) => {
     const active = btn.dataset.product === state.activeProduct;
@@ -1060,12 +1092,12 @@ function renderHeaderAndStats(prod) {
       : '搜索国家 / 代码';
   }
   const footnoteEl = document.getElementById('tableFootnote');
-  if (footnoteEl) footnoteEl.textContent = cfg.footnote || DEFAULT_FOOTNOTE;
+  if (footnoteEl) footnoteEl.textContent = comboCopy ? comboCopy.footnote : (cfg.footnote || DEFAULT_FOOTNOTE);
   const minTitleEl = document.getElementById('minimumTitle');
   if (minTitleEl) {
     minTitleEl.textContent = isCombo
       ? '5 档云空间最低组合看板'
-      : (cfg.key === 'x_subscription' || cfg.key === 'claude')
+      : (cfg.key === 'x_subscription' || cfg.key === 'claude' || cfg.key === 'chatgpt')
       ? '最低价看板（含年付总额）'
       : '最低月价看板';
   }
