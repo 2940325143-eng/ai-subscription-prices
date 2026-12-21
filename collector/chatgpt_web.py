@@ -18,7 +18,7 @@ LEGACY_CONFIG_ENDPOINT = "https://chatgpt.com/backend-api/checkout_pricing_confi
 MONTHLY_PRICE_BASIS = "monthly_subscription"
 KNOWN_UNSUPPORTED_CODES = frozenset({"BY", "CN", "CU", "HK", "IR", "MO", "RU", "SY", "VE"})
 PLANS = ("go", "plus", "businessStandard", "pro100", "businessPremium", "pro200", "pro500")
-APPLE_PLANS = ("go", "plus", "pro100", "pro200", "pro500")
+APPLE_PLANS = ("go", "plus", "plusAnnual", "pro100", "pro200", "pro500")
 
 PLAN_CONFIG_KEYS = {
     "go": ("go",),

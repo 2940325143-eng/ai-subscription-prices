@@ -1,13 +1,14 @@
-"""ChatGPT App Store IAP collector (new-price priority + annual isolation).
+"""ChatGPT App Store IAP collector (new-price priority + annual tier extraction).
 
 Reads public App Store storefront offers for ChatGPT (id6448311069). Upgrades
 the legacy min() selection to:
-  1. Exclude explicit promotional and annual/multi-month items.
+  1. Exclude explicit promotional and non-annual multi-month items.
   2. Prefer current Pro 100 / 200 / 500 names over legacy Pro 5x / 10x / 20x.
-  3. Isolate unlabeled annual SKUs (>= 8.5x lowest monthly candidate without
-     explicit monthly period metadata) BEFORE selecting the monthly winner.
-  4. Select the HIGHEST remaining valid monthly price (max) so post-hike
-     new-subscriber prices beat grandfathered renewal SKUs.
+  3. Isolate annual SKUs (explicit annual label OR >= 8.5x lowest monthly
+     candidate without explicit monthly period metadata) BEFORE selecting the
+     monthly winner, and publish ChatGPT Plus annual SKUs under `plusAnnual`.
+  4. Select the HIGHEST remaining valid price (max) within each billing period
+     so post-hike new-subscriber prices beat grandfathered renewal SKUs.
 """
 from __future__ import annotations
 
@@ -27,7 +28,8 @@ from collector.common import now_iso, parse_apple_display_amount
 
 APP_ID = "6448311069"
 APP_NAME = "ChatGPT"
-PLANS = ("go", "plus", "pro100", "pro200", "pro500")
+PLANS = ("go", "plus", "plusAnnual", "pro100", "pro200", "pro500")
+MONTHLY_PLANS = ("go", "plus", "pro100", "pro200", "pro500")
 ANNUAL_ISOLATION_RATIO = 8.5
 
 PRODUCT_NAMES = {
@@ -169,8 +171,12 @@ def select_plan_candidates(
             item.update(isPromotional=True, excludedReason="promotional_offer")
             annotated.append(item)
             continue
-        if explicit_period in {"year", "other"}:
-            item.update(isAnnual=True, excludedReason="explicit_annual_or_multi_month")
+        if explicit_period == "other":
+            item.update(excludedReason="explicit_multi_month")
+            annotated.append(item)
+            continue
+        if explicit_period == "year":
+            item.update(isAnnual=True, excludedReason="explicit_annual")
             annotated.append(item)
             continue
         item.setdefault("currency", cand_currency)
@@ -272,6 +278,119 @@ def select_plan_candidates(
     return winner_cell, annotated
 
 
+def select_plus_annual_candidate(
+    candidates: list[dict],
+    *,
+    currency: str | None = None,
+    annual_ratio: float = ANNUAL_ISOLATION_RATIO,
+    plus_cell: dict | None = None,
+    annotated_plus: list[dict] | None = None,
+) -> tuple[dict, list[dict]]:
+    """Select the new-subscriber annual price for ChatGPT Plus (`plusAnnual`)."""
+    observed = now_iso()
+    if plus_cell is None or annotated_plus is None:
+        plus_cell, annotated_plus = select_plan_candidates(
+            candidates, "plus", currency=currency, annual_ratio=annual_ratio
+        )
+
+    annual_pool = [
+        copy.deepcopy(item)
+        for item in annotated_plus
+        if item.get("isAnnual") is True
+        and not item.get("isPromotional")
+        and item.get("excludedReason") not in {"invalid_amount", "explicit_multi_month"}
+        and type(item.get("amount")) in (int, float)
+        and math.isfinite(item["amount"])
+        and item["amount"] > 0
+    ]
+
+    annotated_annual = []
+    for raw in annotated_plus:
+        item = copy.deepcopy(raw)
+        if item.get("isAnnual") is True and not item.get("isPromotional"):
+            item.pop("excludedAsAnnual", None)
+            item.pop("excludedReason", None)
+            item["sourcePeriod"] = "year"
+        elif (
+            not item.get("isPromotional")
+            and item.get("excludedReason") not in {"invalid_amount", "explicit_multi_month"}
+            and type(item.get("amount")) in (int, float)
+            and math.isfinite(item["amount"])
+            and item["amount"] > 0
+        ):
+            item["excludedAsMonthly"] = True
+            item["excludedReason"] = "monthly_sku_not_annual"
+        annotated_annual.append(item)
+
+    if not annual_pool:
+        return (
+            {
+                "plan": "plusAnnual",
+                "status": "pending",
+                "amount": None,
+                "currency": None,
+                "period": None,
+                "observedAt": observed,
+                "reason": "Apple 公开 Top 10 未露出 ChatGPT Plus 年付商品",
+                "candidates": annotated_annual,
+            },
+            annotated_annual,
+        )
+
+    winner = copy.deepcopy(max(annual_pool, key=lambda c: float(c["amount"])))
+    win_amount = float(winner["amount"])
+    superseded = sorted({float(c["amount"]) for c in annual_pool if float(c["amount"]) < win_amount})
+
+    for item in annotated_annual:
+        amt = item.get("amount")
+        if (
+            type(amt) in (int, float)
+            and float(amt) in superseded
+            and item.get("sourcePeriod") == "year"
+            and not item.get("isPromotional")
+        ):
+            item["excludedAsGrandfathered"] = True
+            item["supersededByAmount"] = win_amount
+
+    monthly_ref = plus_cell.get("amount") if isinstance(plus_cell, dict) and plus_cell.get("status") == "ok" else None
+    ev = copy.deepcopy(winner.get("evidence") or {})
+    ev.update({
+        "priceSelection": "highest_new_subscriber_annual",
+        "sourcePeriod": "year",
+        "supersededGrandfatheredPrices": superseded,
+    })
+    if monthly_ref:
+        ev["monthlyReferenceAmount"] = float(monthly_ref)
+        ev["annualToMonthlyRatio"] = round(win_amount / float(monthly_ref), 2)
+
+    reason = (
+        "已按苹果涨价机制取最高 Plus 年付新开价（已排除低价旧年付续订价）"
+        if superseded
+        else "已核验 App Store 当地 ChatGPT Plus 年付商品（全年总额）"
+    )
+    winner_cell = {
+        "plan": "plusAnnual",
+        "status": "ok",
+        "amount": win_amount,
+        "currency": winner.get("currency") or currency,
+        "displayPrice": winner.get("displayPrice"),
+        "sourceProductName": winner.get("sourceProductName"),
+        "period": "year",
+        "appId": winner.get("appId") or APP_ID,
+        "appName": winner.get("appName") or APP_NAME,
+        "sourceUrl": winner.get("sourceUrl"),
+        "observedAt": winner.get("observedAt") or observed,
+        "identityVerified": True,
+        "periodVerified": True,
+        "regionVerified": True,
+        "priceScope": "apple_public_annual_iap",
+        "reason": reason,
+        "evidence": ev,
+        "candidates": annotated_annual,
+    }
+    return winner_cell, annotated_annual
+
+
 def parse_storefront(page_html: str, *, country: str, source_url: str) -> dict:
     currencies = set(re.findall(r'"priceCurrency"\s*:\s*"([A-Z]{3})"', page_html))
     if len(currencies) != 1:
@@ -279,7 +398,7 @@ def parse_storefront(page_html: str, *, country: str, source_url: str) -> dict:
     currency = next(iter(currencies))
     observed = now_iso()
 
-    candidates_by_plan: dict[str, list[dict]] = {p: [] for p in PLANS}
+    candidates_by_plan: dict[str, list[dict]] = {p: [] for p in MONTHLY_PLANS}
     for raw in extract_text_pairs(page_html):
         plan = identify_product_plan(raw["name"])
         if not plan or plan not in candidates_by_plan:
@@ -300,10 +419,19 @@ def parse_storefront(page_html: str, *, country: str, source_url: str) -> dict:
 
     cells: dict[str, dict] = {}
     all_candidates: dict[str, list[dict]] = {}
-    for plan in PLANS:
+    for plan in MONTHLY_PLANS:
         cell, annotated = select_plan_candidates(candidates_by_plan[plan], plan, currency=currency)
         cells[plan] = cell
         all_candidates[plan] = annotated
+        if plan == "plus":
+            annual_cell, annual_annotated = select_plus_annual_candidate(
+                candidates_by_plan["plus"],
+                currency=currency,
+                plus_cell=cell,
+                annotated_plus=annotated,
+            )
+            cells["plusAnnual"] = annual_cell
+            all_candidates["plusAnnual"] = annual_annotated
 
     return {"currency": currency, "cells": cells, "candidates": all_candidates}
 

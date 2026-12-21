@@ -41,6 +41,64 @@ class ChatGPTAppleTests(unittest.TestCase):
         self.assertEqual(cell["amount"], 19.99)
         self.assertEqual(sum(1 for c in annotated if c.get("isPromotional")), 1)
         self.assertEqual(sum(1 for c in annotated if c.get("isAnnual")), 1)
+        annual_cell, annual_annotated = chatgpt_apple.select_plus_annual_candidate(
+            candidates, currency="USD", plus_cell=cell, annotated_plus=annotated
+        )
+        self.assertEqual(annual_cell["status"], "ok")
+        self.assertEqual(annual_cell["period"], "year")
+        self.assertEqual(annual_cell["amount"], 199.99)
+        self.assertEqual(annual_cell["priceScope"], "apple_public_annual_iap")
+        self.assertIsNone(annual_cell.get("isAnnual"))
+        self.assertEqual(sum(1 for c in annual_annotated if c.get("excludedAsMonthly")), 1)
+
+    def test_plus_annual_multiple_prefers_highest_new_price(self):
+        candidates = [
+            {"sourceProductName": "ChatGPT Plus", "displayPrice": "$19.99", "amount": 19.99, "currency": "USD"},
+            {"sourceProductName": "ChatGPT Plus", "displayPrice": "$199.99", "amount": 199.99, "currency": "USD"},
+            {"sourceProductName": "ChatGPT Plus", "displayPrice": "$229.00", "amount": 229.0, "currency": "USD"},
+        ]
+        annual_cell, annual_annotated = chatgpt_apple.select_plus_annual_candidate(candidates, currency="USD")
+        self.assertEqual(annual_cell["status"], "ok")
+        self.assertEqual(annual_cell["amount"], 229.0)
+        self.assertEqual(annual_cell["evidence"]["supersededGrandfatheredPrices"], [199.99])
+        self.assertEqual(annual_cell["evidence"]["monthlyReferenceAmount"], 19.99)
+        gf = [c for c in annual_annotated if c["amount"] == 199.99][0]
+        self.assertTrue(gf.get("excludedAsGrandfathered"))
+        winner_entry = [c for c in annual_annotated if c["amount"] == 229.0][0]
+        self.assertFalse(winner_entry.get("excludedAsAnnual"))
+
+    def test_plus_annual_single_unlabeled_sku_stays_pending(self):
+        candidates = [
+            {"sourceProductName": "ChatGPT Plus", "displayPrice": "$19.99", "amount": 19.99, "currency": "USD"},
+        ]
+        annual_cell, _ = chatgpt_apple.select_plus_annual_candidate(candidates, currency="USD")
+        self.assertEqual(annual_cell["status"], "pending")
+        self.assertIsNone(annual_cell["amount"])
+
+    def test_plus_annual_only_explicit_annual_without_monthly(self):
+        candidates = [
+            {"sourceProductName": "ChatGPT Plus Annual", "displayPrice": "$200.00", "amount": 200.0, "currency": "USD"},
+        ]
+        plus_cell, plus_ann = chatgpt_apple.select_plan_candidates(candidates, "plus", currency="USD")
+        self.assertEqual(plus_cell["status"], "pending")
+        annual_cell, _ = chatgpt_apple.select_plus_annual_candidate(
+            candidates, currency="USD", plus_cell=plus_cell, annotated_plus=plus_ann
+        )
+        self.assertEqual(annual_cell["status"], "ok")
+        self.assertEqual(annual_cell["amount"], 200.0)
+        self.assertEqual(annual_cell["period"], "year")
+
+    def test_plus_annual_ignores_multi_month_other(self):
+        candidates = [
+            {"sourceProductName": "ChatGPT Plus", "displayPrice": "$19.99", "amount": 19.99, "currency": "USD"},
+            {"sourceProductName": "ChatGPT Plus", "displayPrice": "$59.99", "amount": 59.99, "currency": "USD", "sourcePeriod": "3 months"},
+        ]
+        plus_cell, plus_ann = chatgpt_apple.select_plan_candidates(candidates, "plus", currency="USD")
+        self.assertEqual(plus_cell["amount"], 19.99)
+        annual_cell, _ = chatgpt_apple.select_plus_annual_candidate(
+            candidates, currency="USD", plus_cell=plus_cell, annotated_plus=plus_ann
+        )
+        self.assertEqual(annual_cell["status"], "pending")
 
     def test_modern_pro_100_preferred_over_legacy_5x(self):
         candidates = [
@@ -69,6 +127,10 @@ class ChatGPTAppleTests(unittest.TestCase):
         self.assertEqual(parsed["currency"], "TRY")
         self.assertEqual(parsed["cells"]["go"]["amount"], 249.99)
         self.assertEqual(parsed["cells"]["plus"]["amount"], 999.99)
+        self.assertEqual(parsed["cells"]["plusAnnual"]["status"], "ok")
+        self.assertEqual(parsed["cells"]["plusAnnual"]["amount"], 9999.99)
+        self.assertEqual(parsed["cells"]["plusAnnual"]["period"], "year")
+        self.assertEqual(parsed["cells"]["plusAnnual"]["priceScope"], "apple_public_annual_iap")
         self.assertEqual(parsed["cells"]["pro100"]["amount"], 5299.99)
         self.assertEqual(parsed["cells"]["pro200"]["amount"], 9999.99)
         self.assertEqual(parsed["cells"]["pro500"]["amount"], 26499.0)

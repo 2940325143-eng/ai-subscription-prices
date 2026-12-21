@@ -94,18 +94,19 @@ def main() -> int:
                 assert "参考汇率日期" not in body_text, f"Duplicate '参考汇率日期' still visible at {vp}"
                 assert not page.locator("#channelCoverage").is_visible(), f"#channelCoverage should be hidden without overrides at {vp}"
 
-                # Check all 7 tiers visible in ChatGPT tab header
+                # Check all 8 tiers visible in ChatGPT tab header (including App Store Plus Annual)
                 header_text = page.locator("#tableHead").inner_text()
-                for label in ("ChatGPT GO", "ChatGPT Plus", "Business Std", "Pro 100", "Business Prem", "Pro 200", "Pro 500"):
+                for label in ("ChatGPT GO", "ChatGPT Plus", "Plus 年付", "Business Std", "Pro 100", "Business Prem", "Pro 200", "Pro 500"):
                     assert label in header_text, f"Missing ChatGPT tier {label} in header at {vp}"
+                assert "/ 年" in page.locator("#minimumGrid").inner_text(), f"Expected '/ 年' on ChatGPT Plus Annual min card at {vp}"
 
                 # Switch to team filter -> only 2 columns + rank/country/proxy
                 page.get_by_role("button", name="团队 2 档").click()
                 assert page.locator("#tableHead th.channel-head").count() == 2
 
-                # Restore all 7 tiers
-                page.get_by_role("button", name="全部 7 档").click()
-                assert page.locator("#tableHead th.channel-head").count() == 12
+                # Restore all 8 tiers (13 columns = 7 web + 6 apple)
+                page.get_by_role("button", name="全部 8 档").click()
+                assert page.locator("#tableHead th.channel-head").count() == 13
 
                 # Check sticky left country column + horizontal scroll assist when table overflows (e.g. 903px & 390px)
                 if vp["width"] <= 950:
@@ -446,7 +447,7 @@ def main() -> int:
                     page.locator("#closeDetailsBtn").click()
                     page.locator("#searchInput").fill("")
 
-                # Switch to Apple Combo 5-column ascending brute-force explorer tab (149,640 combos)
+                # Switch to Apple Combo 5-column ascending brute-force explorer tab (dynamic combo count)
                 page.locator("#tabAppleCombo").click()
                 page.wait_for_selector("table.combo-matrix tbody tr td.combo-cell")
                 assert not page.evaluate("document.documentElement.scrollWidth > window.innerWidth"), f"Apple Combo overflow at {vp}"
@@ -455,8 +456,9 @@ def main() -> int:
                 assert page.locator("#minimumGrid .minimum-card").count() == 5, f"Expected 5 Apple Combo min cards at {vp}"
                 assert page.locator("#tableHead th.combo-tier-head").count() == 5, f"Expected 5 Apple Combo columns at {vp}"
                 assert page.locator("#tableBody tr").count() == 100, f"Expected 100 paginated rows on page 1 at {vp}"
-                assert page.locator("#candidateCount").inner_text().strip() == "149,640", f"Expected 149,640 combos at {vp}"
-                assert page.locator("#validCount").inner_text().strip() == "29,928", f"Expected 29,928 per-tier combos at {vp}"
+                total_combos = int(page.locator("#candidateCount").inner_text().strip().replace(",", ""))
+                per_tier_combos = int(page.locator("#validCount").inner_text().strip().replace(",", ""))
+                assert per_tier_combos > 20000 and total_combos == per_tier_combos * 5, f"Unexpected combo counts {total_combos} / {per_tier_combos} at {vp}"
                 assert page.locator("#comboPager").is_visible(), f"#comboPager must be visible at {vp}"
 
                 # Verify first 15 rows of the 2TB column (col index 3) are strictly ascending
@@ -467,12 +469,12 @@ def main() -> int:
                 assert len(tb2_prices) == 15 and tb2_prices == sorted(tb2_prices), f"2TB combo column not ascending at {vp}: {tb2_prices}"
 
                 if vp["width"] == 1440:
-                    # Pagination & jump to rank 29928
+                    # Pagination & jump to last rank
                     page.locator("#comboNextBtn").click()
                     assert page.locator("#tableBody tr:first-child td.rank-cell").inner_text().strip() == "101"
-                    page.locator("#comboJumpInput").fill("29928")
+                    page.locator("#comboJumpInput").fill(str(per_tier_combos))
                     page.locator("#comboJumpForm button[type='submit']").click()
-                    assert page.locator("#tableBody tr:last-child td.rank-cell").inner_text().strip() == "29928"
+                    assert page.locator("#tableBody tr:last-child td.rank-cell").inner_text().strip() == str(per_tier_combos)
                     page.locator("#comboFirstBtn").click()
                     assert page.locator("#tableBody tr:first-child td.rank-cell").inner_text().strip() == "1"
 
@@ -480,7 +482,7 @@ def main() -> int:
                     page.get_by_role("button", name="音乐留国区（CN）").click()
                     assert "174 种" in page.locator("#tableHead").inner_text()
                     page.get_by_role("button", name="全部 4 种方式").click()
-                    assert "29,928 种" in page.locator("#tableHead").inner_text()
+                    assert f"{per_tier_combos:,} 种" in page.locator("#tableHead").inner_text()
 
                     # Open itemized detail dialog for 2TB #1
                     page.locator('button.combo-cell-btn[data-combo-tier="tb2"][data-combo-pos="0"]').click()

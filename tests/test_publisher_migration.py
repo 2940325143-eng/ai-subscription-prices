@@ -27,6 +27,18 @@ class PublisherAndMigrationTests(unittest.TestCase):
         self.assertEqual(bs_cg["web"]["cells"]["go"]["tax"], "inclusive")
         self.assertEqual(bs_cg["web"]["cells"]["plus"]["tax"], "exclusive")
         self.assertEqual(tr_cg["apple"]["cells"]["plus"]["amount"], 999.99)
+        self.assertEqual(cg["applePlans"], ["go", "plus", "plusAnnual", "pro100", "pro200", "pro500"])
+        self.assertEqual(tr_cg["apple"]["cells"]["plusAnnual"]["status"], "ok")
+        self.assertEqual(tr_cg["apple"]["cells"]["plusAnnual"]["amount"], 9999.99)
+        self.assertEqual(tr_cg["apple"]["cells"]["plusAnnual"]["period"], "year")
+        us_cg = next(r for r in cg["countries"] if r["code"] == "US")
+        self.assertEqual(us_cg["apple"]["cells"]["plusAnnual"]["amount"], 200.0)
+        self.assertEqual(us_cg["apple"]["cells"]["plusAnnual"]["period"], "year")
+        plus_annual_ok = sum(
+            1 for r in cg["countries"]
+            if (r.get("apple", {}).get("cells", {}).get("plusAnnual") or {}).get("status") == "ok"
+        )
+        self.assertGreaterEqual(plus_annual_ok, 140)
 
         gu = pub["products"]["google_ultra"]
         self.assertEqual(len(gu["countries"]), 199)
@@ -248,6 +260,30 @@ class PublisherAndMigrationTests(unittest.TestCase):
         self.assertTrue(us_cl_ann["manualOverride"])
         self.assertEqual(us_cl_ann["amount"], 219.99)
         self.assertEqual(us_cl_ann["period"], "year")
+
+        # ChatGPT plusAnnual override keeps period == "year" (even though plusAnnual is apple-only)
+        cg_overrides = empty_overrides()
+        cg_overrides["entries"]["chatgpt:US:apple:plusAnnual"] = {
+            "product": "chatgpt",
+            "country": "US",
+            "channel": "apple",
+            "plan": "plusAnnual",
+            "currency": "USD",
+            "amount": 199.0,
+            "note": "Test ChatGPT Plus annual calibration",
+            "updatedAt": "2026-12-21T11:50:00+00:00",
+        }
+        rebuilt_cg = build_published_snapshot(
+            products,
+            ledger=empty_ledger(),
+            overrides=cg_overrides,
+            fx=pub["fx"],
+            update_apple_ledger_for=set(),
+        )
+        us_cg_ann = next(r for r in rebuilt_cg["products"]["chatgpt"]["countries"] if r["code"] == "US")["apple"]["cells"]["plusAnnual"]
+        self.assertTrue(us_cg_ann["manualOverride"])
+        self.assertEqual(us_cg_ann["amount"], 199.0)
+        self.assertEqual(us_cg_ann["period"], "year")
 
 
 if __name__ == "__main__":

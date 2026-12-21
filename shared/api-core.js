@@ -17,7 +17,7 @@ const PROXY_SECRET_NAMES = Object.freeze([
 const VALID_PLANS = Object.freeze({
   chatgpt: Object.freeze({
     web: Object.freeze(['go', 'plus', 'businessStandard', 'pro100', 'businessPremium', 'pro200', 'pro500']),
-    apple: Object.freeze(['go', 'plus', 'pro100', 'pro200', 'pro500']),
+    apple: Object.freeze(['go', 'plus', 'plusAnnual', 'pro100', 'pro200', 'pro500']),
   }),
   google_ultra: Object.freeze({
     web: Object.freeze(['ultra5x', 'ultra20x']),

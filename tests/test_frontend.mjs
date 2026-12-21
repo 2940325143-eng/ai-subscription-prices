@@ -25,13 +25,15 @@ import {
   sortDisneyCountriesByTier,
 } from '../public/app.js';
 
-test('ChatGPT 7-tier column filters produce expected column counts', () => {
-  assert.equal(PRODUCT_CONFIG.chatgpt.plans.length, 7);
-  assert.equal(buildColumns('chatgpt', 'all').length, 12); // 5*2 + 2 team web-only
-  assert.equal(buildColumns('chatgpt', 'personal').length, 10);
+test('ChatGPT 8-tier column filters produce expected column counts', () => {
+  assert.equal(PRODUCT_CONFIG.chatgpt.plans.length, 8);
+  assert.equal(buildColumns('chatgpt', 'all').length, 13); // 5*2 + 1 plusAnnual apple-only + 2 team web-only
+  assert.equal(buildColumns('chatgpt', 'personal').length, 11); // 5*2 + 1 plusAnnual
   assert.equal(buildColumns('chatgpt', 'team').length, 2);
   assert.equal(buildColumns('chatgpt', 'web').length, 7);
-  assert.equal(buildColumns('chatgpt', 'apple').length, 5);
+  assert.equal(buildColumns('chatgpt', 'apple').length, 6);
+  const plusAnnualCol = buildColumns('chatgpt', 'apple').find((c) => c.plan === 'plusAnnual');
+  assert.equal(plusAnnualCol.period, 'year');
   assert.equal(buildColumns('google_ultra', 'all').length, 4);
 });
 
@@ -159,7 +161,7 @@ test('applyOverridesAndGuardToProduct promotes manual override and clears suspec
 test('minimumPricesForProduct includes tax-inclusive ChatGPT web cells in ranking', () => {
   const fx = { rates: { EUR: { rate: 1 }, USD: { rate: 1.1 } } };
   const rawProd = {
-    applePlans: ['go', 'plus', 'pro100', 'pro200', 'pro500'],
+    applePlans: ['go', 'plus', 'plusAnnual', 'pro100', 'pro200', 'pro500'],
     countries: [
       {
         code: 'BS',

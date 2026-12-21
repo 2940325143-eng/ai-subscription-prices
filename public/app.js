@@ -5,12 +5,13 @@ export const PRODUCT_CONFIG = Object.freeze({
     key: 'chatgpt',
     mode: 'fixed_channels',
     title: 'ChatGPT',
-    eyebrow: 'OFFICIAL WEB + APP STORE · MONTHLY ONLY',
-    description: '个人 5 档（GO / Plus / Pro 100 / Pro 200 / Pro 500）与团队 2 档（Business Standard / Premium）。官网优先采用不含税直出月付，官方仅提供含税价时标注「含税」直接入表并参与排名；App Store 自动隔离年付并按新开用户取最高月价。',
-    note: 'ChatGPT 官网优先取 tax="exclusive" 不含税直出月付字段；若某国某档官方仅返回 tax="inclusive"，则贴「含税」标签入表参与排名（绝不推算扣税）。同币种 App Store 低于官网 65% 将标疑移出看板。',
+    eyebrow: 'OFFICIAL WEB + APP STORE · MONTHLY + PLUS ANNUAL',
+    description: '个人月付 5 档（GO / Plus / Pro 100 / Pro 200 / Pro 500）、App Store Plus 年付（全年总额）与团队 2 档（Business Standard / Premium）。官网优先采用不含税直出月付，官方仅提供含税价时标注「含税」直接入表并参与排名；App Store 单独提取 Plus 年付，月付档自动隔离年付并按新开用户取最高价。',
+    note: 'ChatGPT 官网优先取 tax="exclusive" 不含税直出月付字段；若某国某档官方仅返回 tax="inclusive"，则贴「含税」标签入表参与排名（绝不推算扣税）。App Store「Plus 年付」为全年一次扣款总额（按 / 年 展示），不与官网月付做 65% 交叉标疑。',
     plans: Object.freeze([
       { key: 'go', label: 'ChatGPT GO', badge: 'GO', badgeClass: '', channels: ['web', 'apple'], group: 'personal' },
       { key: 'plus', label: 'ChatGPT Plus', badge: 'Plus', badgeClass: '', channels: ['web', 'apple'], group: 'personal' },
+      { key: 'plusAnnual', label: 'Plus 年付', badge: 'Plus 年付', badgeClass: 'tier-team', channels: ['apple'], group: 'personal', period: 'year' },
       { key: 'businessStandard', label: 'Business Std', badge: '团队标准', badgeClass: 'tier-team', channels: ['web'], group: 'team' },
       { key: 'pro100', label: 'Pro 100', badge: 'Pro 100', badgeClass: 'tier-purple', channels: ['web', 'apple'], group: 'personal' },
       { key: 'businessPremium', label: 'Business Prem', badge: '团队高级', badgeClass: 'tier-team', channels: ['web'], group: 'team' },
@@ -18,8 +19,8 @@ export const PRODUCT_CONFIG = Object.freeze({
       { key: 'pro500', label: 'Pro 500', badge: 'Pro 500', badgeClass: 'tier-purple', channels: ['web', 'apple'], group: 'personal' },
     ]),
     filters: Object.freeze([
-      { key: 'all', label: '全部 7 档' },
-      { key: 'personal', label: '个人 5 档' },
+      { key: 'all', label: '全部 8 档' },
+      { key: 'personal', label: '个人 6 档' },
       { key: 'team', label: '团队 2 档' },
       { key: 'web', label: '仅官网' },
       { key: 'apple', label: '仅 App Store' },
@@ -1845,7 +1846,7 @@ function openDetailDialog(countryCode, channel, planKey) {
   let candidatesHtml = '';
   if (Array.isArray(cell.candidates) && cell.candidates.length) {
     candidatesHtml = `<div class="evidence-section"><h3>公开列表候选项目（${cell.candidates.length}）</h3><ul class="candidate-list">${cell.candidates.map((c) => {
-      const tag = c.excludedAsAnnual ? ' [已隔离年付]' : c.excludedAsGrandfathered ? ' [老用户旧续订价·已排除]' : c.isPromotional ? ' [试用/促销·已排除]' : '';
+      const tag = c.excludedAsAnnual ? ' [已隔离年付]' : c.excludedAsMonthly ? ' [月付档位·非本列]' : c.excludedAsGrandfathered ? ' [老用户旧续订价·已排除]' : c.isPromotional ? ' [试用/促销·已排除]' : '';
       const amtText = c.amount ? formatMoney(c.amount, c.currency || cell.currency || 'USD') : (c.displayPrice || '—');
       return `<li><strong>${escapeHTML(c.sourceProductName || c.appName || '候选')}</strong>：${escapeHTML(amtText)}${escapeHTML(tag)} <span class="subtle">${escapeHTML(c.appName || '')}</span></li>`;
     }).join('')}</ul></div>`;
@@ -1858,10 +1859,11 @@ function openDetailDialog(countryCode, channel, planKey) {
 
   let adminCalibrateHtml = '';
   if (state.admin.authenticated) {
-    adminCalibrateHtml = `<div class="evidence-section"><h3>管理员 · 实测新开月价校准</h3>
+    const isAnnualCell = (colCfg?.period || cell.period) === 'year';
+    adminCalibrateHtml = `<div class="evidence-section"><h3>管理员 · 实测新开${isAnnualCell ? '年' : '月'}价校准</h3>
       <form id="cellOverrideForm" class="form-grid">
         <label class="form-field">币种（3位ISO）<input name="currency" required maxlength="3" value="${escapeHTML(cell.currency || row.web?.currency || '')}" placeholder="例如 USD"></label>
-        <label class="form-field">实测月付金额<input name="amount" type="number" step="0.01" min="0.01" required value="${escapeHTML(cell.amount || '')}" placeholder="例如 19.99"></label>
+        <label class="form-field">实测${isAnnualCell ? '年' : '月'}付金额<input name="amount" type="number" step="0.01" min="0.01" required value="${escapeHTML(cell.amount || '')}" placeholder="${isAnnualCell ? '例如 200.00' : '例如 19.99'}"></label>
         <label class="form-field" style="grid-column:1 / -1">校准备注<input name="note" maxlength="180" value="${escapeHTML(cell.manualOverrideNote || '')}" placeholder="例如：iOS 土区 App Store 实测新开月价"></label>
         <div class="button-row" style="grid-column:1 / -1">
           <button type="submit" class="button button-primary">保存实测校准价</button>
@@ -2337,7 +2339,7 @@ function renderAdminBody() {
         <label class="form-field">产品
           <select name="product">
             <option value="all">全部（ChatGPT + Google + Claude + Disney+ + Netflix + HBO Max + X + Apple）</option>
-            <option value="chatgpt">仅 ChatGPT（7 档）</option>
+            <option value="chatgpt">仅 ChatGPT（8 档）</option>
             <option value="google_ultra">仅 Google AI Ultra（2 档）</option>
             <option value="claude">仅 Claude（App Store 4 档，零代理）</option>
             <option value="disney_plus">仅 Disney+（官网直连，零代理）</option>

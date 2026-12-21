@@ -77,6 +77,8 @@ def _is_valid_price_cell(cell: Any) -> bool:
 
 
 def _is_annual_suspect_jump(candidate_amount: float, reference_amount: float, entry: dict[str, Any]) -> bool:
+    if entry.get("period") == "year":
+        return False
     if reference_amount <= 0 or candidate_amount <= reference_amount:
         return False
     if candidate_amount / reference_amount < ANNUAL_SUSPECT_RATIO:

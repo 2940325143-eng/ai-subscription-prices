@@ -217,7 +217,7 @@ h2 { font-size: 19px; letter-spacing: -.3px; }
   position: relative;
 }
 table { width: 100%; border-collapse: separate; border-spacing: 0; }
-table.wide-chatgpt { min-width: 1180px; }
+table.wide-chatgpt { min-width: 1280px; }
 table.wide-xsub { min-width: 1080px; }
 table.compact-ultra { min-width: 720px; }
 table.compact-icloud { min-width: 780px; }

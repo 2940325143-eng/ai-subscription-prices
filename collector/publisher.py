@@ -108,6 +108,7 @@ def compact_cell_candidates(candidates: list | None) -> list[dict]:
                 "isAnnual",
                 "isGrandfathered",
                 "excludedAsAnnual",
+                "excludedAsMonthly",
                 "excludedAsGrandfathered",
                 "supersededByAmount",
                 "retainedVerified",
@@ -182,6 +183,11 @@ def _cell_is_usable(product: str, channel: str, plan: str, cell: Any, country: s
         if channel == "web":
             return chatgpt_web.valid_monthly_subscription_cell(cell)
         if channel == "apple":
+            if plan == "plusAnnual":
+                return (
+                    cell.get("period") == "year"
+                    and not cell.get("isPromotional")
+                )
             return (
                 plan in CHATGPT_APPLE_PLANS
                 and cell.get("period") == "month"
@@ -307,15 +313,17 @@ def _finalize_product(
                     wcell.update(amount=None, currency=None)
             web_cells[plan] = wcell
 
-        # Apply manual overrides (both channels)
+        # Apply manual overrides (both channels; Apple loop independent so apple-only plans like plusAnnual work)
         for plan in plans:
             w_ov = override_entries.get(override_key(product, cc, "web", plan))
             if isinstance(w_ov, dict):
                 web_cells[plan] = apply_override_to_cell(web_cells[plan], w_ov)
-            if plan in apple_plans:
-                a_ov = override_entries.get(override_key(product, cc, "apple", plan))
-                if isinstance(a_ov, dict):
-                    apple_cells[plan] = apply_override_to_cell(apple_cells[plan], a_ov)
+        for plan in apple_plans:
+            a_ov = override_entries.get(override_key(product, cc, "apple", plan))
+            if isinstance(a_ov, dict):
+                apple_cells[plan] = apply_override_to_cell(apple_cells[plan], a_ov)
+                if plan == "plusAnnual":
+                    apple_cells[plan]["period"] = "year"
 
         # Apply same-currency cross-channel anomaly guard (< 65% of Web)
         apply_grandfathered_guard(row, apple_plans)
@@ -717,7 +725,7 @@ def build_published_snapshot(
     )
     chatgpt_prod["summary"] = chatgpt_summary
     chatgpt_prod.setdefault("plans", list(CHATGPT_PLANS))
-    chatgpt_prod.setdefault("applePlans", list(CHATGPT_APPLE_PLANS))
+    chatgpt_prod["applePlans"] = list(CHATGPT_APPLE_PLANS)
     chatgpt_prod["updatedAt"] = now_at
 
     products_payload: dict[str, Any] = {
