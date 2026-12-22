@@ -573,6 +573,8 @@ test('apple_refurbished sorts ascending by converted price and formats one-time 
   const specOpts = getAppleRefurbishedSpecOptions(prod);
   assert.deepEqual(specOpts.chips, ['M4', 'M4 Pro']);
   assert.deepEqual(specOpts.memories, ['16 GB', '48 GB']);
+  assert.deepEqual(specOpts.iphoneModels, ['iPhone 15']);
+  assert.deepEqual(specOpts.iphoneStorages, ['128 GB']);
 
   const fChip = filterAppleRefurbished(prod, 'all', '', fx, 'CNY', { chip: 'M4 Pro' });
   assert.equal(fChip.macMini.length, 1);
@@ -583,4 +585,10 @@ test('apple_refurbished sorts ascending by converted price and formats one-time 
   assert.equal(fMem.macMini.length, 1);
   assert.equal(fMem.macMini[0].item.countryCode, 'KR');
   assert.equal(fMem.includeIphone, false);
+
+  const fIpStorage = filterAppleRefurbished(prod, 'iphone_jp', '', fx, 'CNY', { iphoneStorage: '128 GB' });
+  assert.equal(fIpStorage.includeMini, false);
+  assert.equal(fIpStorage.iphoneJp.length, 1);
+  const fIpMiss = filterAppleRefurbished(prod, 'iphone_jp', '', fx, 'CNY', { iphoneStorage: '1 TB' });
+  assert.equal(fIpMiss.iphoneJp.length, 0);
 });

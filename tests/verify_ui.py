@@ -546,7 +546,18 @@ def main() -> int:
                     assert "24 GB" not in page.locator("#tableBody").inner_text()
                     page.locator("#refurbChipSelect").select_option("")
                     page.locator("#refurbMemorySelect").select_option("")
+                    # Switch to iPhone filter -> dropdowns switch to 机型 / 容量
+                    page.get_by_role("button", name="日区官翻 iPhone", exact=True).click()
+                    assert page.locator("#refurbSpecFilters").is_visible(), "iPhone filter must also show model/storage dropdowns"
+                    assert page.locator("#refurbPrimaryLabel").inner_text().strip() == "机型"
+                    assert page.locator("#refurbSecondaryLabel").inner_text().strip() == "容量"
+                    page.locator("#refurbMemorySelect").select_option("1 TB")
+                    assert "128 GB" not in page.locator("#tableBody").inner_text()
+                    assert "1 TB" in page.locator("#tableBody").inner_text()
+                    page.locator("#refurbMemorySelect").select_option("")
                     page.get_by_role("button", name="官翻 Mac mini（5 地）").click()
+                    assert page.locator("#refurbPrimaryLabel").inner_text().strip() == "芯片"
+                    assert page.locator("#refurbSecondaryLabel").inner_text().strip() == "内存"
                     assert "日区官翻 iPhone" not in page.locator("#tableBody").inner_text()
                     page.get_by_role("button", name="全部（Mac mini + iPhone）").click()
                     page.locator("table.refurb-table .refurb-model-btn").first.click()

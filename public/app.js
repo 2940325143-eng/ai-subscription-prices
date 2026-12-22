@@ -291,6 +291,8 @@ export const state = {
   search: '',
   refurbChip: '',
   refurbMemory: '',
+  refurbIphoneModel: '',
+  refurbIphoneStorage: '',
   comboPage: 1,
   comboPageSize: 100,
   verifiedOnly: false,
@@ -377,15 +379,28 @@ export function parseSpecSizeGb(raw) {
 export function getAppleRefurbishedSpecOptions(prod) {
   const chips = new Set();
   const memories = new Set();
+  const iphoneModels = new Set();
+  const iphoneStorages = new Set();
   for (const item of prod?.macMini?.items || []) {
     if (item.chip) chips.add(item.chip);
     if (item.memory) memories.add(item.memory);
+  }
+  for (const item of prod?.iphoneJp?.items || []) {
+    if (item.modelLabel) iphoneModels.add(item.modelLabel);
+    if (item.storage) iphoneStorages.add(item.storage);
   }
   const chipRank = (c) => {
     const m = /^M(\d+)(?:\s+(Pro|Max|Ultra))?$/i.exec(String(c || '').trim());
     if (!m) return [999, 999, String(c)];
     const tierOrder = { '': 0, pro: 1, max: 2, ultra: 3 };
     return [Number(m[1]), tierOrder[(m[2] || '').toLowerCase()] ?? 9, String(c)];
+  };
+  const iphoneModelRank = (label) => {
+    const m = /^iPhone\s+(SE|\d+)(?:\s+(mini|Air|Plus|Pro|Pro Max))?/i.exec(String(label || '').trim());
+    if (!m) return [999, 999, String(label)];
+    const gen = m[1].toUpperCase() === 'SE' ? 0 : Number(m[1]);
+    const suffixOrder = { '': 0, mini: 1, air: 2, plus: 3, pro: 4, 'pro max': 5 };
+    return [gen, suffixOrder[(m[2] || '').toLowerCase()] ?? 9, String(label)];
   };
   return {
     chips: [...chips].sort((a, b) => {
@@ -396,6 +411,14 @@ export function getAppleRefurbishedSpecOptions(prod) {
       return ra[2].localeCompare(rb[2]);
     }),
     memories: [...memories].sort((a, b) => parseSpecSizeGb(a) - parseSpecSizeGb(b)),
+    iphoneModels: [...iphoneModels].sort((a, b) => {
+      const ra = iphoneModelRank(a);
+      const rb = iphoneModelRank(b);
+      if (ra[0] !== rb[0]) return ra[0] - rb[0];
+      if (ra[1] !== rb[1]) return ra[1] - rb[1];
+      return ra[2].localeCompare(rb[2]);
+    }),
+    iphoneStorages: [...iphoneStorages].sort((a, b) => parseSpecSizeGb(a) - parseSpecSizeGb(b)),
   };
 }
 
@@ -410,10 +433,19 @@ export function filterAppleRefurbished(
   const q = String(searchQuery || '').trim().toLowerCase();
   const chipFilter = String(specFilter?.chip || '').trim();
   const memoryFilter = String(specFilter?.memory || '').trim();
-  const hasSpecFilter = Boolean(chipFilter || memoryFilter);
+  const iphoneModelFilter = String(specFilter?.iphoneModel || '').trim();
+  const iphoneStorageFilter = String(specFilter?.iphoneStorage || '').trim();
+  const hasMiniSpecFilter = Boolean(chipFilter || memoryFilter);
+  const hasIphoneSpecFilter = Boolean(iphoneModelFilter || iphoneStorageFilter);
+  const hasSpecFilter = hasMiniSpecFilter || hasIphoneSpecFilter;
   const matches = (item) => {
-    if (chipFilter && item.chip !== chipFilter) return false;
-    if (memoryFilter && item.memory !== memoryFilter) return false;
+    if (item.category === 'mac_mini') {
+      if (chipFilter && item.chip !== chipFilter) return false;
+      if (memoryFilter && item.memory !== memoryFilter) return false;
+    } else if (item.category === 'iphone_jp') {
+      if (iphoneModelFilter && item.modelLabel !== iphoneModelFilter) return false;
+      if (iphoneStorageFilter && item.storage !== iphoneStorageFilter) return false;
+    }
     if (!q) return true;
     const hay = [
       item.countryCode,
@@ -435,8 +467,8 @@ export function filterAppleRefurbished(
     return hay.includes(q);
   };
   const regionCodes = new Set(['JP', 'KR', 'SG', 'TW', 'HK']);
-  const includeMini = filterKey === 'all' || filterKey === 'mac_mini' || regionCodes.has(filterKey);
-  const includeIphone = !hasSpecFilter && (filterKey === 'all' || filterKey === 'iphone_jp' || filterKey === 'JP');
+  const includeMini = !hasIphoneSpecFilter && (filterKey === 'all' || filterKey === 'mac_mini' || regionCodes.has(filterKey));
+  const includeIphone = !hasMiniSpecFilter && (filterKey === 'all' || filterKey === 'iphone_jp' || filterKey === 'JP');
 
   const miniRaw = includeMini
     ? (prod?.macMini?.items || []).filter((it) => (!regionCodes.has(filterKey) || it.countryCode === filterKey) && matches(it))
@@ -1232,7 +1264,7 @@ function renderHeaderAndStats(prod) {
   if (searchField) searchField.hidden = isRefurb;
   const refurbSpecFilters = document.getElementById('refurbSpecFilters');
   if (refurbSpecFilters) {
-    refurbSpecFilters.hidden = !isRefurb || state.tierFilter === 'iphone_jp';
+    refurbSpecFilters.hidden = !isRefurb;
   }
   const searchInput = document.getElementById('searchInput');
   if (searchInput) {
@@ -1407,10 +1439,6 @@ function renderFilterPills() {
       if (isCombo) {
         state.comboPage = 1;
       } else if (isRefurb) {
-        if (state.tierFilter === 'iphone_jp') {
-          state.refurbChip = '';
-          state.refurbMemory = '';
-        }
         const scrollBox = document.getElementById('priceTableScroll');
         if (scrollBox) scrollBox.scrollLeft = 0;
       } else if (isDynamic) {
@@ -2488,20 +2516,40 @@ function renderAppleRefurbishedView(prod) {
     });
   }
 
+  const isIphoneFilterMode = state.tierFilter === 'iphone_jp';
+  const primaryLabel = document.getElementById('refurbPrimaryLabel');
+  const secondaryLabel = document.getElementById('refurbSecondaryLabel');
   const chipSel = document.getElementById('refurbChipSelect');
   const memSel = document.getElementById('refurbMemorySelect');
   if (chipSel && memSel) {
     const opts = getAppleRefurbishedSpecOptions(prod);
-    if (state.refurbChip && !opts.chips.includes(state.refurbChip)) state.refurbChip = '';
-    if (state.refurbMemory && !opts.memories.includes(state.refurbMemory)) state.refurbMemory = '';
-    chipSel.innerHTML =
-      `<option value="">全部芯片</option>` +
-      opts.chips.map((c) => `<option value="${escapeHTML(c)}">${escapeHTML(c)}</option>`).join('');
-    chipSel.value = state.refurbChip;
-    memSel.innerHTML =
-      `<option value="">全部内存</option>` +
-      opts.memories.map((m) => `<option value="${escapeHTML(m)}">${escapeHTML(m)}</option>`).join('');
-    memSel.value = state.refurbMemory;
+    if (isIphoneFilterMode) {
+      if (state.refurbIphoneModel && !opts.iphoneModels.includes(state.refurbIphoneModel)) state.refurbIphoneModel = '';
+      if (state.refurbIphoneStorage && !opts.iphoneStorages.includes(state.refurbIphoneStorage)) state.refurbIphoneStorage = '';
+      if (primaryLabel) primaryLabel.textContent = '机型';
+      if (secondaryLabel) secondaryLabel.textContent = '容量';
+      chipSel.innerHTML =
+        `<option value="">全部机型</option>` +
+        opts.iphoneModels.map((m) => `<option value="${escapeHTML(m)}">${escapeHTML(m)}</option>`).join('');
+      chipSel.value = state.refurbIphoneModel;
+      memSel.innerHTML =
+        `<option value="">全部容量</option>` +
+        opts.iphoneStorages.map((s) => `<option value="${escapeHTML(s)}">${escapeHTML(s)}</option>`).join('');
+      memSel.value = state.refurbIphoneStorage;
+    } else {
+      if (state.refurbChip && !opts.chips.includes(state.refurbChip)) state.refurbChip = '';
+      if (state.refurbMemory && !opts.memories.includes(state.refurbMemory)) state.refurbMemory = '';
+      if (primaryLabel) primaryLabel.textContent = '芯片';
+      if (secondaryLabel) secondaryLabel.textContent = '内存';
+      chipSel.innerHTML =
+        `<option value="">全部芯片</option>` +
+        opts.chips.map((c) => `<option value="${escapeHTML(c)}">${escapeHTML(c)}</option>`).join('');
+      chipSel.value = state.refurbChip;
+      memSel.innerHTML =
+        `<option value="">全部内存</option>` +
+        opts.memories.map((m) => `<option value="${escapeHTML(m)}">${escapeHTML(m)}</option>`).join('');
+      memSel.value = state.refurbMemory;
+    }
   }
 
   const filtered = filterAppleRefurbished(
@@ -2510,7 +2558,9 @@ function renderAppleRefurbishedView(prod) {
     '',
     state.fx,
     state.displayCurrency,
-    { chip: state.refurbChip, memory: state.refurbMemory },
+    isIphoneFilterMode
+      ? { iphoneModel: state.refurbIphoneModel, iphoneStorage: state.refurbIphoneStorage }
+      : { chip: state.refurbChip, memory: state.refurbMemory },
   );
   const itemMap = new Map();
   const renderRows = (list) =>
@@ -2580,8 +2630,8 @@ function renderAppleRefurbishedView(prod) {
     if (filtered.iphoneJp.length) {
       chunks.push(renderRows(filtered.iphoneJp));
     } else {
-      const msg = state.search
-        ? '没有匹配搜索条件的日区官翻 iPhone。'
+      const msg = filtered.hasSpecFilter
+        ? '没有符合所选机型 / 容量条件的日区官翻 iPhone。'
         : '日本官网当前暂无官翻 iPhone 库存（0 款），每日 05:05 自动复查补货。';
       chunks.push(`<tr class="empty-table"><td colspan="7">${escapeHTML(msg)}</td></tr>`);
     }
@@ -2597,11 +2647,16 @@ function renderAppleRefurbishedView(prod) {
 
   const shownCount = filtered.macMini.length + filtered.iphoneJp.length;
   const specParts = [];
-  if (state.refurbChip) specParts.push(`芯片 ${state.refurbChip}`);
-  if (state.refurbMemory) specParts.push(`内存 ${state.refurbMemory}`);
+  if (isIphoneFilterMode) {
+    if (state.refurbIphoneModel) specParts.push(`机型 ${state.refurbIphoneModel}`);
+    if (state.refurbIphoneStorage) specParts.push(`容量 ${state.refurbIphoneStorage}`);
+  } else {
+    if (state.refurbChip) specParts.push(`芯片 ${state.refurbChip}`);
+    if (state.refurbMemory) specParts.push(`内存 ${state.refurbMemory}`);
+  }
   const specHint = specParts.length ? ` · 已筛选：${specParts.join(' / ')}` : '';
   document.getElementById('tableStats').textContent =
-    `当前显示 ${shownCount} 款官翻机型（Mac mini ${filtered.macMini.length} 款${filtered.includeIphone ? ` + 日区 iPhone ${filtered.iphoneJp.length} 款` : ''}${specHint} · 全部按${curMeta.label}升序）`;
+    `当前显示 ${shownCount} 款官翻机型（${filtered.includeMini ? `Mac mini ${filtered.macMini.length} 款` : ''}${filtered.includeMini && filtered.includeIphone ? ' + ' : ''}${filtered.includeIphone ? `日区 iPhone ${filtered.iphoneJp.length} 款` : ''}${specHint} · 全部按${curMeta.label}升序）`;
 
   if (excludedPanel) {
     excludedPanel.hidden = true;
@@ -3084,11 +3139,19 @@ async function boot() {
     renderAll();
   });
   document.getElementById('refurbChipSelect')?.addEventListener('change', (ev) => {
-    state.refurbChip = ev.target.value;
+    if (state.tierFilter === 'iphone_jp') {
+      state.refurbIphoneModel = ev.target.value;
+    } else {
+      state.refurbChip = ev.target.value;
+    }
     renderAll();
   });
   document.getElementById('refurbMemorySelect')?.addEventListener('change', (ev) => {
-    state.refurbMemory = ev.target.value;
+    if (state.tierFilter === 'iphone_jp') {
+      state.refurbIphoneStorage = ev.target.value;
+    } else {
+      state.refurbMemory = ev.target.value;
+    }
     renderAll();
   });
   document.getElementById('verifiedOnlyInput').addEventListener('change', (ev) => {
