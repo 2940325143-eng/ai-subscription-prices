@@ -202,6 +202,17 @@ class PublisherAndMigrationTests(unittest.TestCase):
             self.assertTrue(r["buyUrl"].startswith("https://www.apple.com/"))
             self.assertIn("/shop/buy-giftcard/giftcard", r["buyUrl"])
 
+        # Apple Certified Refurbished Mac mini (5 regions) + JP iPhone snapshot integrity
+        rf = pub["products"]["apple_refurbished"]
+        self.assertTrue(rf.get("webOnly"))
+        self.assertEqual([r["code"] for r in rf["macMini"]["regions"]], ["JP", "KR", "SG", "TW", "HK"])
+        self.assertEqual(rf["summary"]["macMiniRegions"], 5)
+        self.assertEqual(rf["summary"]["errorRegions"], 0)
+        rates = pub["fx"]["rates"]
+        for bucket in (rf["macMini"]["items"], rf["iphoneJp"]["items"]):
+            eurs = [it["amount"] / rates[it["currency"]]["rate"] for it in bucket]
+            self.assertEqual(eurs, sorted(eurs), "Refurbished items must be sorted ascending by EUR")
+
     def test_manual_override_clears_tr_suspect_and_retains_raw_observed(self):
         pub = json.loads(PUBLISHED_PATH.read_text(encoding="utf-8"))
         products = copy.deepcopy(pub["products"])

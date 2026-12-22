@@ -1,4 +1,4 @@
-/* Unified global cloud subscription price explorer (12 products / views) */
+/* Unified global cloud subscription price explorer (13 products / views) */
 
 export const PRODUCT_CONFIG = Object.freeze({
   chatgpt: Object.freeze({
@@ -239,6 +239,28 @@ export const PRODUCT_CONFIG = Object.freeze({
       { key: 'europe_non_eur', label: '欧洲 · 非欧元区 (6)' },
     ]),
   }),
+  apple_refurbished: Object.freeze({
+    key: 'apple_refurbished',
+    mode: 'apple_refurbished',
+    webOnly: true,
+    disableSuspectGuard: true,
+    title: '苹果官翻',
+    eyebrow: 'OFFICIAL APPLE CERTIFIED REFURBISHED · ZERO PROXY · DAILY 05:05',
+    description: '零住宅代理每日 05:05 自动直连苹果官网翻新专区，追踪日本、韩国、新加坡、台湾、香港 5 地官翻 Mac mini 与日本官网官翻 iPhone 实时库存与含税/当地官网标价，全部按当前所选币种（人民币 / 港币 / 欧元）升序排列。',
+    note: '仅收录 Apple 官方认证翻新直售库存（含一年官方保修与直达链接）；价格为一次性买断总价，随顶部「人民币 / 港币 / 欧元」切换实时重算。',
+    footnote: '澳门（MO）无苹果官方线上商店；韩国、新加坡、台湾、香港官网未开放官翻 iPhone 服务，仅日本官网直售官翻 iPhone。库存实时变动，某地显示「暂时缺货（0 款）」表示已开放该服务但当前暂无上架；每日北京时间 05:05 自动复查补货。',
+    plans: Object.freeze([]),
+    filters: Object.freeze([
+      { key: 'all', label: '全部（Mac mini + iPhone）' },
+      { key: 'mac_mini', label: '官翻 Mac mini（5 地）' },
+      { key: 'iphone_jp', label: '日区官翻 iPhone' },
+      { key: 'JP', label: '🇯🇵 日本' },
+      { key: 'KR', label: '🇰🇷 韩国' },
+      { key: 'SG', label: '🇸🇬 新加坡' },
+      { key: 'TW', label: '🇹🇼 台湾' },
+      { key: 'HK', label: '🇭🇰 香港' },
+    ]),
+  }),
 });
 
 export const DISPLAY_CURRENCIES = Object.freeze({
@@ -293,6 +315,7 @@ export function safeSourceUrl(value) {
 
 export function productFromHash(hash = typeof location !== 'undefined' ? location.hash : '') {
   const h = String(hash || '').toLowerCase();
+  if (h.includes('refurb') || h.includes('mac-mini') || h.includes('macmini')) return 'apple_refurbished';
   if (h.includes('gift-card') || h.includes('gift_card') || h.includes('giftcard')) return 'apple_gift_cards';
   if (h.includes('apple-combo') || h.includes('apple_combo') || h.includes('combo')) return 'apple_combo';
   if (h.includes('icloud')) return 'icloud_plus';
@@ -319,6 +342,68 @@ export function isGiftCardsProduct(productKey) {
   return PRODUCT_CONFIG[productKey]?.mode === 'gift_cards';
 }
 
+export function isRefurbishedProduct(productKey) {
+  return PRODUCT_CONFIG[productKey]?.mode === 'apple_refurbished';
+}
+
+export function sortRefurbishedItemsAscending(items, fx, targetCurrency = state.displayCurrency) {
+  return [...(items || [])]
+    .map((item) => ({
+      item,
+      converted: convertedAmountFromPrice(item.amount, item.currency, fx, targetCurrency),
+      eur: convertedAmountFromPrice(item.amount, item.currency, fx, 'EUR'),
+    }))
+    .sort((a, b) => {
+      const ae = typeof a.eur === 'number' ? a.eur : Number.POSITIVE_INFINITY;
+      const be = typeof b.eur === 'number' ? b.eur : Number.POSITIVE_INFINITY;
+      if (ae !== be) return ae - be;
+      if (a.item.amount !== b.item.amount) return a.item.amount - b.item.amount;
+      return String(a.item.partNumber || '').localeCompare(String(b.item.partNumber || ''));
+    });
+}
+
+export function filterAppleRefurbished(prod, filterKey = 'all', searchQuery = '', fx = state.fx, targetCurrency = state.displayCurrency) {
+  const q = String(searchQuery || '').trim().toLowerCase();
+  const matches = (item) => {
+    if (!q) return true;
+    const hay = [
+      item.countryCode,
+      item.countryName,
+      item.modelLabel,
+      item.title,
+      item.chip,
+      item.cores,
+      item.memory,
+      item.storage,
+      item.ethernet,
+      item.color,
+      item.partNumber,
+      item.currency,
+    ]
+      .filter(Boolean)
+      .join(' ')
+      .toLowerCase();
+    return hay.includes(q);
+  };
+  const regionCodes = new Set(['JP', 'KR', 'SG', 'TW', 'HK']);
+  const includeMini = filterKey === 'all' || filterKey === 'mac_mini' || regionCodes.has(filterKey);
+  const includeIphone = filterKey === 'all' || filterKey === 'iphone_jp' || filterKey === 'JP';
+
+  const miniRaw = includeMini
+    ? (prod?.macMini?.items || []).filter((it) => (!regionCodes.has(filterKey) || it.countryCode === filterKey) && matches(it))
+    : [];
+  const iphoneRaw = includeIphone
+    ? (prod?.iphoneJp?.items || []).filter((it) => matches(it))
+    : [];
+
+  return {
+    macMini: sortRefurbishedItemsAscending(miniRaw, fx, targetCurrency),
+    iphoneJp: sortRefurbishedItemsAscending(iphoneRaw, fx, targetCurrency),
+    includeMini,
+    includeIphone,
+  };
+}
+
 export function filterAppleGiftCards(prod, filterKey = 'all', searchQuery = '') {
   const rows = prod?.countries || [];
   const q = String(searchQuery || '').trim().toLowerCase();
@@ -338,7 +423,7 @@ export function filterAppleGiftCards(prod, filterKey = 'all', searchQuery = '') 
 
 export function buildColumns(productKey, filterKey = 'all') {
   const cfg = PRODUCT_CONFIG[productKey];
-  if (!cfg || cfg.mode === 'dynamic_plans' || cfg.mode === 'apple_combo' || cfg.mode === 'gift_cards') return [];
+  if (!cfg || cfg.mode === 'dynamic_plans' || cfg.mode === 'apple_combo' || cfg.mode === 'gift_cards' || cfg.mode === 'apple_refurbished') return [];
   const groupFilters = new Set(['personal', 'team', 'monthly', 'annual', 'standard', 'large', 'standalone', 'discount', 'family', 'premier']);
   const cols = [];
   for (const plan of cfg.plans) {
@@ -930,6 +1015,13 @@ export function formatConverted(val, period = 'month', targetCurrency = state.di
   return `≈ ${meta.symbol}${formatted} / ${period === 'year' ? '年' : '月'}`;
 }
 
+export function formatOneTimeConverted(val, targetCurrency = state.displayCurrency) {
+  if (typeof val !== 'number' || !Number.isFinite(val)) return '待更新汇率';
+  const meta = displayCurrencyMeta(targetCurrency);
+  const formatted = val.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  return `≈ ${meta.symbol}${formatted}`;
+}
+
 export function formatTime(iso) {
   if (!iso) return '—';
   const d = new Date(iso);
@@ -1019,6 +1111,7 @@ function renderHeaderAndStats(prod) {
   const isDynamic = isDynamicPlansProduct(state.activeProduct);
   const isCombo = isAppleComboProduct(state.activeProduct);
   const isGiftCards = isGiftCardsProduct(state.activeProduct);
+  const isRefurb = isRefurbishedProduct(state.activeProduct);
 
   const comboCopy = isCombo ? formatAppleComboCopy(prod?.comboIndex) : null;
   const eyebrowEl = document.getElementById('heroEyebrow');
@@ -1046,7 +1139,7 @@ function renderHeaderAndStats(prod) {
   if (webItem) webItem.hidden = isAppleOnly;
   const appleItem = document.getElementById('appleUpdatedItem');
   if (appleItem) appleItem.hidden = isDynamic || isWebOnly;
-  const hideSuspectUi = isDynamic || isGiftCards || Boolean(cfg.disableSuspectGuard);
+  const hideSuspectUi = isDynamic || isGiftCards || isRefurb || Boolean(cfg.disableSuspectGuard);
   const suspectStat = document.getElementById('suspectStatItem');
   if (suspectStat) suspectStat.hidden = hideSuspectUi;
   const historyStat = document.getElementById('historyStatItem');
@@ -1056,12 +1149,14 @@ function renderHeaderAndStats(prod) {
   const maxTiersStat = document.getElementById('maxTiersStatItem');
   if (maxTiersStat) maxTiersStat.hidden = !isDynamic;
   const verifiedOnlyLabel = document.getElementById('verifiedOnlyLabel');
-  if (verifiedOnlyLabel) verifiedOnlyLabel.hidden = isDynamic || isCombo || isGiftCards;
+  if (verifiedOnlyLabel) verifiedOnlyLabel.hidden = isDynamic || isCombo || isGiftCards || isRefurb;
   const suspectOnlyLabel = document.getElementById('suspectOnlyLabel');
   if (suspectOnlyLabel) suspectOnlyLabel.hidden = hideSuspectUi;
   const candidateLabel = document.querySelector('#candidateStatItem span');
   if (candidateLabel) {
-    candidateLabel.textContent = isGiftCards
+    candidateLabel.textContent = isRefurb
+      ? '在售官翻总数'
+      : isGiftCards
       ? '官网直售支持内购国家'
       : isCombo
       ? '5 档穷举总组合数'
@@ -1069,7 +1164,9 @@ function renderHeaderAndStats(prod) {
   }
   const validStatLabel = document.getElementById('validStatLabel');
   if (validStatLabel) {
-    validStatLabel.textContent = isGiftCards
+    validStatLabel.textContent = isRefurb
+      ? 'Mac mini 有货地区'
+      : isGiftCards
       ? '官网仅硬件专卡（已隔离）'
       : isCombo
       ? '每档升序组合数'
@@ -1083,7 +1180,9 @@ function renderHeaderAndStats(prod) {
   }
   const searchInput = document.getElementById('searchInput');
   if (searchInput) {
-    searchInput.placeholder = isGiftCards
+    searchInput.placeholder = isRefurb
+      ? '搜索地区 / 芯片 / 内存 / 型号'
+      : isGiftCards
       ? '搜索国家 / 代码 / 币种'
       : isCombo
       ? '搜索空间 / 音乐区'
@@ -1095,7 +1194,9 @@ function renderHeaderAndStats(prod) {
   if (footnoteEl) footnoteEl.textContent = comboCopy ? comboCopy.footnote : (cfg.footnote || DEFAULT_FOOTNOTE);
   const minTitleEl = document.getElementById('minimumTitle');
   if (minTitleEl) {
-    minTitleEl.textContent = isCombo
+    minTitleEl.textContent = isRefurb
+      ? '官翻最低价看板（一次买断）'
+      : isCombo
       ? '5 档云空间最低组合看板'
       : (cfg.key === 'x_subscription' || cfg.key === 'claude' || cfg.key === 'chatgpt')
       ? '最低价看板（含年付总额）'
@@ -1103,7 +1204,9 @@ function renderHeaderAndStats(prod) {
   }
   const tableTitleEl = document.getElementById('tableTitle');
   if (tableTitleEl) {
-    tableTitleEl.textContent = isGiftCards
+    tableTitleEl.textContent = isRefurb
+      ? '苹果官翻 Mac mini（5 地）与日区 iPhone 升序列表'
+      : isGiftCards
       ? '苹果官网直售礼品卡（支持 App Store 应用内购）'
       : isCombo
       ? 'iCloud+ 5 档 × Apple Music 家庭五列升序穷举表'
@@ -1132,7 +1235,13 @@ function renderHeaderAndStats(prod) {
   let totalPlans = 0;
   let maxTiers = 0;
 
-  if (isGiftCards) {
+  if (isRefurb) {
+    const s = prod?.summary || {};
+    document.getElementById('candidateCount').textContent = String(s.totalItems ?? ((prod?.macMini?.items?.length || 0) + (prod?.iphoneJp?.items?.length || 0)));
+    document.getElementById('validCount').textContent = `${s.macMiniInStockRegions ?? 0} / ${s.macMiniRegions ?? 5}`;
+    document.getElementById('suspectCount').textContent = '0';
+    document.getElementById('historyRetainedCount').textContent = '0';
+  } else if (isGiftCards) {
     document.getElementById('candidateCount').textContent = String(countries.length);
     document.getElementById('validCount').textContent = String((prod?.hardwareOnlyCountries || []).length);
     document.getElementById('suspectCount').textContent = '0';
@@ -1233,6 +1342,7 @@ function renderFilterPills() {
   const isDynamic = isDynamicPlansProduct(state.activeProduct);
   const isCombo = isAppleComboProduct(state.activeProduct);
   const isGiftCards = isGiftCardsProduct(state.activeProduct);
+  const isRefurb = isRefurbishedProduct(state.activeProduct);
   const host = document.getElementById('tierFilters');
   host.innerHTML = cfg.filters
     .map((f) => `<button type="button" class="tier-pill ${state.tierFilter === f.key ? 'active' : ''}" data-filter="${f.key}">${escapeHTML(f.label)}</button>`)
@@ -1242,6 +1352,9 @@ function renderFilterPills() {
       state.tierFilter = btn.dataset.filter;
       if (isCombo) {
         state.comboPage = 1;
+      } else if (isRefurb) {
+        const scrollBox = document.getElementById('priceTableScroll');
+        if (scrollBox) scrollBox.scrollLeft = 0;
       } else if (isDynamic) {
         if (state.tierFilter === 'by_region' && !state.sort) {
           state.sort = 'tier-0';
@@ -2209,6 +2322,211 @@ function renderAppleComboView(prod) {
   }
 }
 
+function refurbSpecsList(item) {
+  const specs = [];
+  if (item.chip) specs.push(item.chip);
+  if (item.cores) specs.push(item.cores);
+  if (item.memory) specs.push(item.memory);
+  if (item.storage) specs.push(item.storage);
+  if (item.ethernet) specs.push(item.ethernet);
+  if (item.color) specs.push(item.color);
+  return specs;
+}
+
+function openRefurbDetailDialog(item) {
+  if (!item) return;
+  const dialog = document.getElementById('priceDetails');
+  document.getElementById('detailTitle').textContent =
+    `${item.flag || ''} ${item.countryName}（${item.countryCode}）· ${item.modelLabel}${item.partNumber ? ` · ${item.partNumber}` : ''}`;
+
+  const valActive = convertedAmountFromPrice(item.amount, item.currency, state.fx, state.displayCurrency);
+  const valCny = convertedAmountFromPrice(item.amount, item.currency, state.fx, 'CNY');
+  const valHkd = convertedAmountFromPrice(item.amount, item.currency, state.fx, 'HKD');
+  const valEur = convertedAmountFromPrice(item.amount, item.currency, state.fx, 'EUR');
+  const safeUrl = safeSourceUrl(item.productUrl || item.sourceUrl);
+  const specs = refurbSpecsList(item);
+  const srcLink = safeUrl
+    ? `<a href="${escapeHTML(safeUrl)}" target="_blank" rel="noopener noreferrer">${escapeHTML(safeUrl)} ↗</a>`
+    : '—';
+
+  document.getElementById('detailBody').innerHTML = `
+    <div class="detail-price">${escapeHTML(formatMoney(item.amount, item.currency))}</div>
+    <div class="detail-eur">${escapeHTML(formatOneTimeConverted(valActive))}（一次买断 · Apple 官方认证翻新）</div>
+    <div class="detail-reason">${escapeHTML(item.title || item.modelLabel)}</div>
+    <dl class="detail-grid">
+      <dt>官方型号</dt><dd>${escapeHTML(item.partNumber || '—')}</dd>
+      <dt>硬件配置</dt><dd>${escapeHTML(specs.join(' · ') || '—')}</dd>
+      ${item.releaseYear ? `<dt>发布年份</dt><dd>${escapeHTML(item.releaseYear)}</dd>` : ''}
+      <dt>三币种参考</dt><dd>${escapeHTML(formatOneTimeConverted(valCny, 'CNY'))} ｜ ${escapeHTML(formatOneTimeConverted(valHkd, 'HKD'))} ｜ ${escapeHTML(formatOneTimeConverted(valEur, 'EUR'))}</dd>
+      <dt>采集时间</dt><dd>${escapeHTML(formatTime(item.observedAt))}</dd>
+      <dt>官网购买页</dt><dd>${srcLink}</dd>
+    </dl>
+  `;
+  dialog.showModal();
+}
+
+function renderAppleRefurbishedView(prod) {
+  const curMeta = displayCurrencyMeta(state.displayCurrency);
+  const grid = document.getElementById('minimumGrid');
+  const strip = document.getElementById('refurbRegionStrip');
+  const table = document.getElementById('priceTable');
+  const thead = document.getElementById('tableHead');
+  const tbody = document.getElementById('tableBody');
+  const jumpsHost = document.getElementById('tierJumpPills');
+  const excludedPanel = document.getElementById('excludedPanel');
+
+  const allMiniSorted = sortRefurbishedItemsAscending(prod?.macMini?.items || [], state.fx, state.displayCurrency);
+  const allIphoneSorted = sortRefurbishedItemsAscending(prod?.iphoneJp?.items || [], state.fx, state.displayCurrency);
+
+  grid.classList.remove('cols-5');
+  grid.classList.add('cols-2');
+  const miniBest = allMiniSorted[0] || null;
+  const ipBest = allIphoneSorted[0] || null;
+  const cardHtml = (label, badgeText, entry, emptyText, tone, cardKey) => {
+    if (!entry) {
+      return `<div class="minimum-card ${tone}"><div class="card-heading"><span>${escapeHTML(label)}</span><span class="source-label">${escapeHTML(badgeText)}</span></div><div class="empty-minimum">${escapeHTML(emptyText)}</div></div>`;
+    }
+    const { item, converted } = entry;
+    const specLine = refurbSpecsList(item).slice(0, 4).join(' · ');
+    return `<button type="button" class="minimum-card ${tone}" data-refurb-best="${escapeHTML(cardKey)}">
+      <div class="card-heading"><span>${escapeHTML(label)}</span><span class="source-label">${escapeHTML(badgeText)}</span></div>
+      <div class="minimum-country">${escapeHTML(item.flag || '')} ${escapeHTML(item.countryName)} · ${escapeHTML(item.modelLabel)}</div>
+      <div class="minimum-local">${escapeHTML(formatMoney(item.amount, item.currency))}</div>
+      <div class="minimum-eur">${escapeHTML(formatOneTimeConverted(converted))}</div>
+      ${specLine ? `<div class="refurb-specs-card">${escapeHTML(specLine)}</div>` : ''}
+    </button>`;
+  };
+  grid.innerHTML =
+    cardHtml('官翻 Mac mini 最低', '5 地比价', miniBest, '5 地当前均暂无库存', '', 'mini') +
+    cardHtml('日区官翻 iPhone 最低', '仅日本直售', ipBest, '日本当前暂无库存', 'purple', 'iphone');
+  grid.querySelectorAll('[data-refurb-best]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const target = btn.dataset.refurbBest === 'mini' ? miniBest?.item : ipBest?.item;
+      if (target) openRefurbDetailDialog(target);
+    });
+  });
+  document.getElementById('minimumSubtle').textContent = `按${curMeta.label}升序 · 点击卡片查看完整配置与官网链接`;
+
+  const miniRegions = prod?.macMini?.regions || [];
+  if (strip) {
+    strip.hidden = false;
+    strip.innerHTML = miniRegions
+      .map((r) => {
+        const cls = r.status === 'in_stock' ? 'in-stock' : r.status === 'error' ? 'error' : 'out-of-stock';
+        const statusText = r.status === 'in_stock' ? `${r.count} 款有货` : r.status === 'error' ? '抓取异常' : '缺货 (0)';
+        const active = state.tierFilter === r.code ? 'active' : '';
+        return `<button type="button" class="refurb-region-chip ${cls} ${active}" data-refurb-region="${escapeHTML(r.code)}" title="${escapeHTML(r.errorReason || r.name)}">
+          <span class="refurb-chip-dot" aria-hidden="true"></span>
+          <span>${escapeHTML(r.flag || '')} ${escapeHTML(r.name)} · Mac mini ${escapeHTML(statusText)}</span>
+        </button>`;
+      })
+      .join('');
+    strip.querySelectorAll('[data-refurb-region]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const code = btn.dataset.refurbRegion;
+        state.tierFilter = state.tierFilter === code ? 'all' : code;
+        renderAll();
+      });
+    });
+  }
+
+  const filtered = filterAppleRefurbished(prod, state.tierFilter, state.search, state.fx, state.displayCurrency);
+  const itemMap = new Map();
+  const renderRows = (list) =>
+    list
+      .map(({ item, converted }, idx) => {
+        itemMap.set(item.id, item);
+        const safeUrl = safeSourceUrl(item.productUrl || item.sourceUrl);
+        const specs = refurbSpecsList(item);
+        const catBadge = item.category === 'mac_mini'
+          ? '<span class="refurb-cat-badge mini">Mac mini</span>'
+          : '<span class="refurb-cat-badge iphone">iPhone</span>';
+        const buyHtml = safeUrl
+          ? `<a class="refurb-buy-link" href="${escapeHTML(safeUrl)}" target="_blank" rel="noopener noreferrer">购买 ↗</a>`
+          : '—';
+        return `<tr>
+          <td class="rank-cell">${idx + 1}</td>
+          <td class="refurb-cat-cell">${catBadge}</td>
+          <td class="refurb-region-cell"><span class="country-flag">${escapeHTML(item.flag || '')}</span>${escapeHTML(item.countryName)} <span class="country-code">${escapeHTML(item.countryCode)}</span></td>
+          <td class="refurb-model-cell">
+            <button type="button" class="refurb-model-btn" data-refurb-id="${escapeHTML(item.id)}">
+              <div class="refurb-model-title">${escapeHTML(item.modelLabel)}${item.partNumber ? ` <span class="refurb-part">${escapeHTML(item.partNumber)}</span>` : ''}</div>
+              <div class="refurb-specs">${specs.map((sp) => `<span class="refurb-spec-chip">${escapeHTML(sp)}</span>`).join('')}</div>
+            </button>
+          </td>
+          <td class="refurb-num-cell">${escapeHTML(formatMoney(item.amount, item.currency))}</td>
+          <td class="refurb-num-cell sorted">${escapeHTML(formatOneTimeConverted(converted))}</td>
+          <td class="refurb-link-cell">${buyHtml}</td>
+        </tr>`;
+      })
+      .join('');
+
+  table.className = 'refurb-table';
+  thead.innerHTML = `
+    <tr class="disney-head">
+      <th scope="col" class="rank-head">#</th>
+      <th scope="col">品类</th>
+      <th scope="col">地区</th>
+      <th scope="col">机型与配置</th>
+      <th scope="col" class="refurb-num-head">本地官网价</th>
+      <th scope="col" class="refurb-num-head">折合${escapeHTML(curMeta.label)} ↑</th>
+      <th scope="col" class="refurb-num-head">官网直达</th>
+    </tr>
+  `;
+  if (jumpsHost) jumpsHost.innerHTML = '';
+
+  const chunks = [];
+  if (filtered.includeMini) {
+    if (state.tierFilter === 'all') {
+      chunks.push(`<tr class="refurb-section-row"><td colspan="7">💻 官翻 Mac mini（日 / 韩 / 新 / 台 / 港 升序 · 共 ${filtered.macMini.length} 款）</td></tr>`);
+    }
+    if (filtered.macMini.length) {
+      chunks.push(renderRows(filtered.macMini));
+    } else {
+      const regionName = miniRegions.find((r) => r.code === state.tierFilter)?.name;
+      const msg = state.search
+        ? '没有匹配搜索条件的官翻 Mac mini。'
+        : regionName
+        ? `${regionName}当前暂无官翻 Mac mini 库存（0 款），每日 05:05 自动复查补货。`
+        : '5 地当前均暂无官翻 Mac mini 库存。';
+      chunks.push(`<tr class="empty-table"><td colspan="7">${escapeHTML(msg)}</td></tr>`);
+    }
+  }
+  if (filtered.includeIphone) {
+    if (state.tierFilter === 'all') {
+      chunks.push(`<tr class="refurb-section-row"><td colspan="7">📱 日区官翻 iPhone（升序 · 共 ${filtered.iphoneJp.length} 款）</td></tr>`);
+    }
+    if (filtered.iphoneJp.length) {
+      chunks.push(renderRows(filtered.iphoneJp));
+    } else {
+      const msg = state.search
+        ? '没有匹配搜索条件的日区官翻 iPhone。'
+        : '日本官网当前暂无官翻 iPhone 库存（0 款），每日 05:05 自动复查补货。';
+      chunks.push(`<tr class="empty-table"><td colspan="7">${escapeHTML(msg)}</td></tr>`);
+    }
+  }
+  tbody.innerHTML = chunks.join('');
+
+  tbody.querySelectorAll('.refurb-model-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const it = itemMap.get(btn.dataset.refurbId);
+      if (it) openRefurbDetailDialog(it);
+    });
+  });
+
+  const shownCount = filtered.macMini.length + filtered.iphoneJp.length;
+  document.getElementById('tableStats').textContent =
+    `当前显示 ${shownCount} 款官翻机型（Mac mini ${filtered.macMini.length} 款 + 日区 iPhone ${filtered.iphoneJp.length} 款 · 全部按${curMeta.label}升序）`;
+
+  if (excludedPanel) {
+    excludedPanel.hidden = true;
+  }
+
+  if (typeof requestAnimationFrame === 'function') {
+    requestAnimationFrame(syncScrollAssist);
+  }
+}
+
 function renderAppleGiftCardsTable(prod) {
   const table = document.getElementById('priceTable');
   const thead = document.getElementById('tableHead');
@@ -2383,6 +2701,7 @@ function renderAdminBody() {
             <option value="apple_music">仅 Apple Music 家庭（独立 + 加购，零代理）</option>
             <option value="apple_one">仅 Apple One（家庭 + 高级，零代理）</option>
             <option value="apple_gift_cards">仅苹果直售礼品卡（23 国链接核验，零代理）</option>
+            <option value="apple_refurbished">仅苹果官翻（Mac mini 5 地 + 日区 iPhone，零代理）</option>
           </select>
         </label>
         <label class="form-field">渠道范围
@@ -2512,11 +2831,16 @@ function renderAll() {
   const isDynamic = isDynamicPlansProduct(state.activeProduct);
   const isCombo = isAppleComboProduct(state.activeProduct);
   const isGiftCards = isGiftCardsProduct(state.activeProduct);
+  const isRefurb = isRefurbishedProduct(state.activeProduct);
   const pager = document.getElementById('comboPager');
   if (pager && !isCombo) pager.hidden = true;
+  const refurbStrip = document.getElementById('refurbRegionStrip');
+  if (refurbStrip && !isRefurb) refurbStrip.hidden = true;
   renderHeaderAndStats(prod);
   renderFilterPills();
-  if (isGiftCards) {
+  if (isRefurb) {
+    renderAppleRefurbishedView(prod);
+  } else if (isGiftCards) {
     renderAppleGiftCardsTable(prod);
   } else if (isCombo) {
     renderAppleComboView(prod);
@@ -2610,7 +2934,9 @@ async function boot() {
       const scrollBox = document.getElementById('priceTableScroll');
       if (scrollBox) scrollBox.scrollLeft = 0;
       const nextHash =
-        next === 'apple_gift_cards'
+        next === 'apple_refurbished'
+          ? '#apple-refurbished'
+          : next === 'apple_gift_cards'
           ? '#apple-gift-cards'
           : next === 'apple_combo'
           ? '#apple-combo'

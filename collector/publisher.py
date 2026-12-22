@@ -518,6 +518,51 @@ def _finalize_apple_gift_cards(gc_prod: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def _finalize_apple_refurbished(ref_prod: dict[str, Any], fx: dict[str, Any]) -> dict[str, Any]:
+    rates = (fx or {}).get("rates") or {}
+
+    def valid_item(item: Any) -> bool:
+        return (
+            isinstance(item, dict)
+            and type(item.get("amount")) in (int, float)
+            and math.isfinite(item["amount"])
+            and item["amount"] > 0
+            and re.fullmatch(r"[A-Z]{3}", str(item.get("currency") or "")) is not None
+        )
+
+    def sort_key(item: dict[str, Any]) -> tuple[float, float, str, str]:
+        amt = float(item["amount"])
+        cur = str(item["currency"]).upper()
+        rate_val = (rates.get(cur) or {}).get("rate")
+        eur = (amt / float(rate_val)) if (isinstance(rate_val, (int, float)) and rate_val > 0) else float("inf")
+        return (eur, amt, str(item.get("countryCode") or ""), str(item.get("partNumber") or ""))
+
+    mac_mini = ref_prod.setdefault("macMini", {"regions": [], "items": []})
+    mini_items = [it for it in (mac_mini.get("items") or []) if valid_item(it)]
+    mini_items.sort(key=sort_key)
+    mac_mini["items"] = mini_items
+    mini_regions = [r for r in (mac_mini.get("regions") or []) if isinstance(r, dict) and r.get("code")]
+    mac_mini["regions"] = mini_regions
+
+    iphone_jp = ref_prod.setdefault("iphoneJp", {"region": {}, "items": []})
+    ip_items = [it for it in (iphone_jp.get("items") or []) if valid_item(it)]
+    ip_items.sort(key=sort_key)
+    iphone_jp["items"] = ip_items
+    ip_region = iphone_jp.get("region") if isinstance(iphone_jp.get("region"), dict) else {}
+    iphone_jp["region"] = ip_region
+
+    in_stock_regions = sum(1 for r in mini_regions if r.get("status") == "in_stock")
+    error_regions = sum(1 for r in mini_regions if r.get("status") == "error") + int(ip_region.get("status") == "error")
+    return {
+        "macMiniRegions": len(mini_regions),
+        "macMiniInStockRegions": in_stock_regions,
+        "macMiniCount": len(mini_items),
+        "iphoneJpCount": len(ip_items),
+        "totalItems": len(mini_items) + len(ip_items),
+        "errorRegions": error_regions,
+    }
+
+
 def _finalize_claude(
     claude_prod: dict[str, Any],
     overrides: dict[str, Any],
@@ -763,6 +808,14 @@ def build_published_snapshot(
         gc_prod["updatedAt"] = now_at
         products_payload["apple_gift_cards"] = gc_prod
 
+    if isinstance(raw_products.get("apple_refurbished"), dict):
+        ref_prod = copy.deepcopy(raw_products["apple_refurbished"])
+        ref_prod["summary"] = _finalize_apple_refurbished(ref_prod, fx)
+        ref_prod["webOnly"] = True
+        ref_prod["applePlans"] = []
+        ref_prod["updatedAt"] = now_at
+        products_payload["apple_refurbished"] = ref_prod
+
     for apple_web_key, apple_web_plans in APPLE_WEB_PRODUCT_PLANS.items():
         if isinstance(raw_products.get(apple_web_key), dict):
             ap_prod = copy.deepcopy(raw_products[apple_web_key])
@@ -787,7 +840,7 @@ def build_published_snapshot(
     return {
         "schemaVersion": 2,
         "updatedAt": now_at,
-        "patrolSchedule": "每天北京时间 05:05 自动直连巡检 Apple（含 Claude / iCloud+ / Apple Music / Apple One / 官网直售礼品卡）、Disney+、Netflix、HBO Max 与 X Subscription（零住宅代理流量）",
+        "patrolSchedule": "每天北京时间 05:05 自动直连巡检 Apple（含 Claude / iCloud+ / Apple Music / Apple One / 官网直售礼品卡 / 官翻 Mac mini & 日区 iPhone）、Disney+、Netflix、HBO Max 与 X Subscription（零住宅代理流量）",
         "fx": fx_clean,
         "products": products_payload,
     }

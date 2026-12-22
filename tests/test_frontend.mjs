@@ -12,17 +12,20 @@ import {
   convertedAmountFromPrice,
   filterAppleComboEntries,
   filterAppleGiftCards,
+  filterAppleRefurbished,
   flattenDisneyPlansAscending,
   formatConverted,
   formatDisneyMoney,
   formatEuro,
   formatFxUpdatedDisplay,
+  formatOneTimeConverted,
   formatProductFreshness,
   formatTime,
   minimumPricesForProduct,
   normalizeDisplayCurrency,
   productFromHash,
   sortDisneyCountriesByTier,
+  sortRefurbishedItemsAscending,
 } from '../public/app.js';
 
 test('ChatGPT 8-tier column filters produce expected column counts', () => {
@@ -228,7 +231,9 @@ test('formatProductFreshness uses webUpdatedAt and appleUpdatedAt instead of sna
   assert.equal(freshness.fx.text, '2026-11-20');
 });
 
-test('productFromHash resolves all 12 products and Claude / Apple service / Gift Card filters', () => {
+test('productFromHash resolves all 13 products and Claude / Apple service / Gift Card / Refurbished filters', () => {
+  assert.equal(productFromHash('#apple-refurbished'), 'apple_refurbished');
+  assert.equal(productFromHash('#mac-mini'), 'apple_refurbished');
   assert.equal(productFromHash('#apple-gift-cards'), 'apple_gift_cards');
   assert.equal(productFromHash('#apple-combo'), 'apple_combo');
   assert.equal(productFromHash('#icloud-plus'), 'icloud_plus');
@@ -529,4 +534,38 @@ test('buildAppleComboIndex enumerates all 4 ways across 5 tiers in ascending ord
   assert.equal(idx3.storageList[idx3.byTier.tb2[0].sIdx].code, 'CN');
   assert.equal(idx3.byTier.tb2[0].way, 1);
   assert.equal(comboEntryConvertedTotal(idx3, 'tb2', idx3.byTier.tb2[0], fx, 'CNY'), 11);
+});
+
+test('apple_refurbished sorts ascending by converted price and formats one-time totals without / 月', () => {
+  const fx = { rates: { EUR: { rate: 1 }, CNY: { rate: 8 }, HKD: { rate: 9 }, JPY: { rate: 180 }, KRW: { rate: 1600 } } };
+  const prod = {
+    macMini: {
+      regions: [{ code: 'JP', name: '日本', status: 'out_of_stock', count: 0 }],
+      items: [
+        { id: 'HK:2', category: 'mac_mini', countryCode: 'HK', countryName: '香港', modelLabel: 'Mac mini M4 Pro', memory: '48 GB', storage: '1 TB', amount: 18000, currency: 'HKD' },
+        { id: 'KR:1', category: 'mac_mini', countryCode: 'KR', countryName: '韩国', modelLabel: 'Mac mini M4', memory: '16 GB', storage: '256 GB', amount: 1600000, currency: 'KRW' },
+      ],
+    },
+    iphoneJp: {
+      region: { code: 'JP', name: '日本', status: 'in_stock', count: 1 },
+      items: [
+        { id: 'JP:1', category: 'iphone_jp', countryCode: 'JP', countryName: '日本', modelLabel: 'iPhone 15', storage: '128 GB', amount: 90000, currency: 'JPY' },
+      ],
+    },
+  };
+  const sorted = sortRefurbishedItemsAscending(prod.macMini.items, fx, 'CNY');
+  assert.deepEqual(sorted.map((x) => x.item.countryCode), ['KR', 'HK']);
+  assert.equal(sorted[0].converted, 8000);
+  assert.equal(formatOneTimeConverted(sorted[0].converted, 'CNY'), '≈ ¥8,000.00');
+  assert.equal(formatOneTimeConverted(sorted[0].converted, 'CNY').includes('/ 月'), false);
+
+  const fJp = filterAppleRefurbished(prod, 'JP', '', fx, 'HKD');
+  assert.equal(fJp.includeMini, true);
+  assert.equal(fJp.includeIphone, true);
+  assert.equal(fJp.macMini.length, 0);
+  assert.equal(fJp.iphoneJp.length, 1);
+
+  const fSearch = filterAppleRefurbished(prod, 'all', '48 gb', fx, 'EUR');
+  assert.equal(fSearch.macMini.length, 1);
+  assert.equal(fSearch.iphoneJp.length, 0);
 });

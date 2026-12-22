@@ -9,6 +9,7 @@ import threading
 
 from collector import (
     apple_gift_cards,
+    apple_refurbished,
     apple_services_web,
     chatgpt_apple,
     chatgpt_web,
@@ -60,6 +61,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
             "apple_one",
             "apple_services",
             "apple_gift_cards",
+            "apple_refurbished",
         ),
         default="all",
     )
@@ -111,7 +113,7 @@ def run_collection(args: argparse.Namespace) -> int:
         "chatgpt": copy.deepcopy(existing["products"]["chatgpt"]),
         "google_ultra": copy.deepcopy(existing["products"]["google_ultra"]),
     }
-    for extra_key in ("claude", "disney_plus", "netflix", "hbo_max", "x_subscription", "icloud_plus", "apple_music", "apple_one", "apple_gift_cards"):
+    for extra_key in ("claude", "disney_plus", "netflix", "hbo_max", "x_subscription", "icloud_plus", "apple_music", "apple_one", "apple_gift_cards", "apple_refurbished"):
         if isinstance(existing["products"].get(extra_key), dict):
             products_out[extra_key] = copy.deepcopy(existing["products"][extra_key])
 
@@ -123,6 +125,7 @@ def run_collection(args: argparse.Namespace) -> int:
     do_hbo_max = args.product in {"all", "hbo_max"}
     do_x_sub = args.product in {"all", "x_subscription"}
     do_gift_cards = args.product in {"all", "apple_gift_cards"}
+    do_refurbished = args.product in {"all", "apple_refurbished"}
     selected_apple_services: set[str] = set()
     if args.product in {"all", "apple_services"}:
         selected_apple_services = {"icloud_plus", "apple_music", "apple_one"}
@@ -390,6 +393,14 @@ def run_collection(args: argparse.Namespace) -> int:
             emit=emit,
         )
 
+    # Apple Certified Refurbished Mac mini (JP/KR/SG/TW/HK) & JP iPhone (zero residential proxy)
+    if do_refurbished:
+        products_out["apple_refurbished"] = apple_refurbished.collect_all(
+            existing=products_out.get("apple_refurbished"),
+            workers=max(1, min(6, args.workers)),
+            emit=emit,
+        )
+
     ledger = load_ledger(LEDGER_PATH)
     overrides = load_overrides(OVERRIDES_PATH)
     update_ledger_for = set()
@@ -416,6 +427,7 @@ def run_collection(args: argparse.Namespace) -> int:
     am_summary = (snapshot["products"].get("apple_music") or {}).get("summary") or {}
     ao_summary = (snapshot["products"].get("apple_one") or {}).get("summary") or {}
     gc_summary = (snapshot["products"].get("apple_gift_cards") or {}).get("summary") or {}
+    rf_summary = (snapshot["products"].get("apple_refurbished") or {}).get("summary") or {}
     emit(
         f"发布完成：ChatGPT 有效 {snapshot['products']['chatgpt']['summary']['validRegions']} 区，"
         f"Google Ultra 有效 {snapshot['products']['google_ultra']['summary']['validRegions']} 区，"
@@ -427,7 +439,8 @@ def run_collection(args: argparse.Namespace) -> int:
         f"iCloud+ 有效 {ic_summary.get('validRegions', 0)} 区，"
         f"Apple Music 家庭有效 {am_summary.get('validRegions', 0)} 区，"
         f"Apple One 有效 {ao_summary.get('validRegions', 0)} 区，"
-        f"苹果直售礼品卡 {gc_summary.get('validRegions', 0)} 国"
+        f"苹果直售礼品卡 {gc_summary.get('validRegions', 0)} 国，"
+        f"苹果官翻 Mac mini {rf_summary.get('macMiniCount', 0)} 款 / 日区 iPhone {rf_summary.get('iphoneJpCount', 0)} 款"
     )
     return 0
 

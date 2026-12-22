@@ -169,7 +169,7 @@ test('authenticated refresh dispatches GitHub Actions workflow and validates inp
   const xBody = JSON.parse(dispatchedCalls[3].init.body);
   assert.deepEqual(xBody.inputs, { product: 'x_subscription', scope: 'all', mode: 'full', countries: '' });
 
-  for (const appleProd of ['claude', 'hbo_max', 'icloud_plus', 'apple_music', 'apple_one', 'apple_services', 'apple_gift_cards']) {
+  for (const appleProd of ['claude', 'hbo_max', 'icloud_plus', 'apple_music', 'apple_one', 'apple_services', 'apple_gift_cards', 'apple_refurbished']) {
     const apRes = await handleApiRequest(
       new Request('https://example.com/api/admin/refresh', {
         method: 'POST',

@@ -515,6 +515,36 @@ def main() -> int:
                     assert jp_href == "https://www.apple.com/jp/shop/buy-giftcard/giftcard", f"Unexpected JP link: {jp_href}"
                     page.locator("#searchInput").fill("")
 
+                # Switch to Apple Refurbished tab (Mac mini 5 regions + JP iPhone ascending + 3-currency toggle)
+                page.locator("#tabAppleRefurbished").click()
+                page.wait_for_selector("table.refurb-table tbody tr.refurb-section-row")
+                assert not page.evaluate("document.documentElement.scrollWidth > window.innerWidth"), f"Apple Refurbished overflow at {vp}"
+                assert page.locator("#minimumSection").is_visible()
+                assert not page.locator("#appleUpdatedItem").is_visible()
+                assert page.locator("#refurbRegionStrip .refurb-region-chip").count() == 5
+                assert page.locator("#minimumGrid .minimum-card").count() == 2
+                ref_min_text = page.locator("#minimumGrid").inner_text()
+                assert "¥" in ref_min_text and "/ 月" not in ref_min_text, f"Refurbished min cards must show CNY one-time price at {vp}: {ref_min_text}"
+
+                # Verify 3-currency switch on Apple Refurbished tab
+                page.locator("#currencyHkdBtn").click()
+                assert "HK$" in page.locator("#minimumGrid").inner_text()
+                assert "折合港币" in page.locator("#tableHead").inner_text()
+                page.locator("#currencyEurBtn").click()
+                assert "€" in page.locator("#minimumGrid").inner_text()
+                assert "折合欧元" in page.locator("#tableHead").inner_text()
+                page.locator("#currencyCnyBtn").click()
+                assert "¥" in page.locator("#minimumGrid").inner_text()
+
+                if vp["width"] == 1440:
+                    page.get_by_role("button", name="官翻 Mac mini（5 地）").click()
+                    assert "日区官翻 iPhone" not in page.locator("#tableBody").inner_text()
+                    page.get_by_role("button", name="全部（Mac mini + iPhone）").click()
+                    page.locator("table.refurb-table .refurb-model-btn").first.click()
+                    rf_detail = page.locator("#detailBody").inner_text()
+                    assert "官方型号" in rf_detail and "三币种参考" in rf_detail and "一次买断" in rf_detail
+                    page.locator("#closeDetailsBtn").click()
+
                 page.close()
             browser.close()
     finally:
@@ -525,7 +555,7 @@ def main() -> int:
     unexpected_console = [m for m in console_errors if "401" not in m]
     assert not unexpected_console, f"Unexpected console errors: {unexpected_console}"
     assert not page_errors, f"Uncaught page errors: {page_errors}"
-    print("PLAYWRIGHT QA PASSED: 1440px, 903px, 390px viewports across all 12 tabs (incl. HBO Max, Claude & 23-country Apple Gift Cards).")
+    print("PLAYWRIGHT QA PASSED: 1440px, 903px, 390px viewports across all 13 tabs (incl. Apple Refurbished, HBO Max, Claude & 23-country Apple Gift Cards).")
     return 0
 
 
