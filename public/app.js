@@ -2563,18 +2563,26 @@ function renderAppleRefurbishedView(prod) {
         const buyHtml = safeUrl
           ? `<a class="refurb-buy-link" href="${escapeHTML(safeUrl)}" target="_blank" rel="noopener noreferrer">购买 ↗</a>`
           : '—';
+        const mobileBuyHtml = safeUrl
+          ? `<a class="refurb-mobile-buy" href="${escapeHTML(safeUrl)}" target="_blank" rel="noopener noreferrer">购买 ↗</a>`
+          : '';
+        const localText = formatMoney(item.amount, item.currency);
         return `<tr>
           <td class="rank-cell">${idx + 1}</td>
           <td class="refurb-cat-cell">${catBadge}</td>
           <td class="refurb-region-cell"><span class="country-flag">${escapeHTML(item.flag || '')}</span>${escapeHTML(item.countryName)} <span class="country-code">${escapeHTML(item.countryCode)}</span></td>
           <td class="refurb-model-cell">
             <button type="button" class="refurb-model-btn" data-refurb-id="${escapeHTML(item.id)}">
-              <div class="refurb-model-title">${escapeHTML(item.modelLabel)}${item.partNumber ? ` <span class="refurb-part">${escapeHTML(item.partNumber)}</span>` : ''}</div>
+              <div class="refurb-model-title"><span class="refurb-mobile-region">${escapeHTML(item.flag || '')}${escapeHTML(item.countryCode)} · </span>${escapeHTML(item.modelLabel)}${item.partNumber ? ` <span class="refurb-part">${escapeHTML(item.partNumber)}</span>` : ''}</div>
               <div class="refurb-specs">${specs.map((sp) => `<span class="refurb-spec-chip">${escapeHTML(sp)}</span>`).join('')}</div>
             </button>
           </td>
-          <td class="refurb-num-cell">${escapeHTML(formatMoney(item.amount, item.currency))}</td>
-          <td class="refurb-num-cell sorted">${escapeHTML(formatOneTimeConverted(converted))}</td>
+          <td class="refurb-num-cell refurb-local-cell">${escapeHTML(localText)}</td>
+          <td class="refurb-num-cell sorted">
+            <div class="refurb-conv-price">${escapeHTML(formatOneTimeConverted(converted))}</div>
+            <div class="refurb-mobile-local">${escapeHTML(localText)}</div>
+            ${mobileBuyHtml}
+          </td>
           <td class="refurb-link-cell">${buyHtml}</td>
         </tr>`;
       })
@@ -2584,12 +2592,12 @@ function renderAppleRefurbishedView(prod) {
   thead.innerHTML = `
     <tr class="disney-head">
       <th scope="col" class="rank-head">#</th>
-      <th scope="col">品类</th>
-      <th scope="col">地区</th>
-      <th scope="col">机型与配置</th>
-      <th scope="col" class="refurb-num-head">本地官网价</th>
-      <th scope="col" class="refurb-num-head">折合${escapeHTML(curMeta.label)} ↑</th>
-      <th scope="col" class="refurb-num-head">官网直达</th>
+      <th scope="col" class="refurb-cat-head">品类</th>
+      <th scope="col" class="refurb-region-head">地区</th>
+      <th scope="col" class="refurb-model-head">机型与配置</th>
+      <th scope="col" class="refurb-num-head refurb-local-head">本地官网价</th>
+      <th scope="col" class="refurb-num-head refurb-conv-head">折合${escapeHTML(curMeta.label)} ↑</th>
+      <th scope="col" class="refurb-num-head refurb-link-head">官网直达</th>
     </tr>
   `;
   if (jumpsHost) jumpsHost.innerHTML = '';

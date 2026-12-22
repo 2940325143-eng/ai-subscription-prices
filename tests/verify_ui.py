@@ -538,6 +538,15 @@ def main() -> int:
                 page.locator("#currencyCnyBtn").click()
                 assert "¥" in page.locator("#minimumGrid").inner_text()
 
+                if vp["width"] <= 760:
+                    # On mobile, converted price + local price + buy link must be directly visible with no horizontal table scroll
+                    scroll_overflow = page.evaluate("(() => { const el = document.getElementById('priceTableScroll'); return el.scrollWidth > el.clientWidth + 1; })()")
+                    assert not scroll_overflow, f"Apple Refurbished table still overflows horizontally on mobile {vp}"
+                    price_box = page.locator("table.refurb-table td.refurb-num-cell.sorted").first.bounding_box()
+                    assert price_box and price_box["x"] + price_box["width"] <= vp["width"] + 1, f"Converted price cut off on mobile {vp}: {price_box}"
+                    assert page.locator("table.refurb-table .refurb-mobile-local").first.is_visible()
+                    assert page.locator("table.refurb-table .refurb-mobile-buy").first.is_visible()
+
                 if vp["width"] == 1440:
                     # Mac mini view shows 芯片 / 内存 dropdowns
                     page.get_by_role("button", name="官翻 Mac mini（5 地）").click()

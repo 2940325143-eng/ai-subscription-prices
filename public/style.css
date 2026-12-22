@@ -248,40 +248,42 @@ table.giftcard-table td.gc-link-cell { padding: 12px 14px; border-left: 1px soli
   max-width: 100%; overflow-wrap: anywhere;
   transition: background-color .15s, border-color .15s;
 }
-table.refurb-table { width: 100%; min-width: 780px; }
-table.refurb-table td.rank-cell { position: static; width: 42px; min-width: 42px; max-width: 42px; text-align: center; }
+table.refurb-table { width: 100%; min-width: 0; }
+table.refurb-table th, table.refurb-table td { padding: 7px 6px; }
+table.refurb-table th.rank-head, table.refurb-table td.rank-cell { position: static; width: 30px; min-width: 30px; max-width: 30px; text-align: center; padding: 7px 3px; }
 table.refurb-table th.refurb-num-head { text-align: right; white-space: nowrap; }
 table.refurb-table tr.refurb-section-row td {
   background: #f4f7fc; color: #364966; font-size: 12px; font-weight: 700;
-  padding: 9px 14px; border-top: 1px solid #dfe7f2; border-bottom: 1px solid #dfe7f2;
+  padding: 8px 10px; border-top: 1px solid #dfe7f2; border-bottom: 1px solid #dfe7f2;
 }
-table.refurb-table td.refurb-region-cell { white-space: nowrap; padding: 10px 10px; }
-table.refurb-table td.refurb-cat-cell { white-space: nowrap; padding: 10px 8px; }
+table.refurb-table td.refurb-region-cell { white-space: nowrap; padding: 7px 6px; font-size: 12.5px; }
+table.refurb-table td.refurb-cat-cell { white-space: nowrap; padding: 7px 5px; }
 table.refurb-table .refurb-cat-badge {
-  display: inline-block; font-size: 10.5px; font-weight: 650; padding: 2px 7px; border-radius: 10px;
+  display: inline-block; font-size: 10px; font-weight: 650; padding: 2px 6px; border-radius: 10px;
 }
 table.refurb-table .refurb-cat-badge.mini { background: #e6f4fe; color: #0369a1; }
 table.refurb-table .refurb-cat-badge.iphone { background: #f3e8ff; color: #6d28d9; }
-table.refurb-table td.refurb-model-cell { padding: 10px 12px; min-width: 240px; }
+table.refurb-table td.refurb-model-cell { padding: 8px 8px; min-width: 155px; }
 table.refurb-table .refurb-model-btn {
   border: 0; background: none; padding: 0; text-align: left; cursor: pointer; color: inherit; width: 100%;
 }
-table.refurb-table .refurb-model-title { font-size: 13px; font-weight: 650; color: var(--ink); line-height: 1.35; }
+table.refurb-table .refurb-model-title { font-size: 12.5px; font-weight: 650; color: var(--ink); line-height: 1.3; }
 table.refurb-table .refurb-model-btn:hover .refurb-model-title { color: var(--blue); text-decoration: underline; }
-table.refurb-table .refurb-specs { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 5px; }
+table.refurb-table .refurb-specs { display: flex; flex-wrap: wrap; gap: 3px; margin-top: 4px; }
 table.refurb-table .refurb-spec-chip {
-  font-size: 10.5px; padding: 1px 6px; border-radius: 6px;
+  font-size: 10px; padding: 1px 5px; border-radius: 5px;
   background: #f2f5fa; color: #475870; border: 1px solid #e1e8f2;
 }
-table.refurb-table .refurb-part { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 10.5px; color: #7e8ca2; }
+table.refurb-table .refurb-part { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 10px; color: #7e8ca2; }
 table.refurb-table td.refurb-num-cell {
-  text-align: right; white-space: nowrap; padding: 10px 12px; font-variant-numeric: tabular-nums;
+  text-align: right; white-space: nowrap; padding: 7px 7px; font-size: 12.5px; font-variant-numeric: tabular-nums;
 }
 table.refurb-table td.refurb-num-cell.sorted { background: #f4f8ff; font-weight: 700; color: var(--blue); }
-table.refurb-table td.refurb-link-cell { white-space: nowrap; padding: 10px 12px; text-align: right; }
+table.refurb-table td.refurb-link-cell { white-space: nowrap; padding: 7px 7px; text-align: right; }
+.refurb-mobile-region, .refurb-mobile-local, .refurb-mobile-buy { display: none; }
 .refurb-buy-link {
-  display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 600;
-  color: var(--blue); text-decoration: none; padding: 5px 9px; border-radius: 7px;
+  display: inline-flex; align-items: center; gap: 3px; font-size: 11.5px; font-weight: 600;
+  color: var(--blue); text-decoration: none; padding: 4px 8px; border-radius: 7px;
   border: 1px solid #dce8fa; background: #f6faff;
 }
 .refurb-buy-link:hover { background: #eaf2ff; border-color: #9ec0ee; }
@@ -617,7 +619,33 @@ summary { cursor: pointer; font-size: 11px; font-weight: 600; color: #68768c; li
   table.giftcard-table td.gc-country-cell { padding: 10px 8px; }
   table.giftcard-table td.gc-link-cell { padding: 10px 8px; }
   .giftcard-link { font-size: 11.5px; padding: 5px 7px; gap: 5px; }
-  table.refurb-table { min-width: 720px; }
+  table.refurb-table { width: 100%; min-width: 0; table-layout: fixed; }
+  table.refurb-table th.rank-head,
+  table.refurb-table td.rank-cell,
+  table.refurb-table th.refurb-cat-head,
+  table.refurb-table td.refurb-cat-cell,
+  table.refurb-table th.refurb-region-head,
+  table.refurb-table td.refurb-region-cell,
+  table.refurb-table th.refurb-local-head,
+  table.refurb-table td.refurb-local-cell,
+  table.refurb-table th.refurb-link-head,
+  table.refurb-table td.refurb-link-cell { display: none; }
+  table.refurb-table th.refurb-model-head,
+  table.refurb-table td.refurb-model-cell { width: 61%; min-width: 0; padding: 8px 6px 8px 8px; vertical-align: top; }
+  table.refurb-table th.refurb-conv-head,
+  table.refurb-table td.refurb-num-cell.sorted { width: 39%; min-width: 0; padding: 8px 8px 8px 4px; vertical-align: top; white-space: normal; }
+  table.refurb-table .refurb-mobile-region { display: inline; color: #54657e; font-size: 11px; font-weight: 600; }
+  table.refurb-table .refurb-model-title { font-size: 12px; line-height: 1.3; overflow-wrap: anywhere; }
+  table.refurb-table .refurb-part { display: block; font-size: 9.5px; margin-top: 1px; }
+  table.refurb-table .refurb-specs { gap: 3px; margin-top: 4px; }
+  table.refurb-table .refurb-spec-chip { font-size: 9.5px; padding: 1px 4px; }
+  table.refurb-table .refurb-conv-price { font-size: 13px; font-weight: 700; color: var(--blue); line-height: 1.25; }
+  table.refurb-table .refurb-mobile-local { display: block; margin-top: 2px; font-size: 10.5px; font-weight: 500; color: #617188; }
+  table.refurb-table .refurb-mobile-buy {
+    display: inline-block; margin-top: 5px; font-size: 10.5px; font-weight: 600;
+    color: var(--blue); text-decoration: none; padding: 2px 7px; border-radius: 6px;
+    border: 1px solid #d5e5fb; background: #fff;
+  }
   .form-grid { grid-template-columns: 1fr; }
   .detail-grid { grid-template-columns: 88px 1fr; }
   .footer-right { align-items: flex-start; }
