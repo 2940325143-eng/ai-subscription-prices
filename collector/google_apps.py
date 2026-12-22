@@ -26,6 +26,7 @@ PRIORITY_APP_IDS = (
     "1451784328",  # Google One
     "284815942",   # Google
     "6737527615",  # Gemini Notebook
+    "6825611661",  # Google Antigravity
     "909319292",   # Google Calendar
     "535886823",   # Google Chrome
     "842842640",   # Google Docs
@@ -48,6 +49,7 @@ APPLE_APPS = {
     "962194608": "Google Photos",
     "507874739": "Google Drive",
     "6737527615": "Gemini Notebook",
+    "6825611661": "Google Antigravity",
     "585027354": "Google Maps",
 }
 
@@ -224,6 +226,39 @@ def count_iap_pairs(page_html: str) -> int:
     return pairs
 
 
+def has_iap_flag(page_html: str, app_id: str | None = None) -> bool:
+    """Return True when the target app's serialized Apple metadata flags in-app purchases."""
+    target_id = str(app_id).strip() if app_id is not None else ""
+    for match in re.finditer(r'<script[^>]*id=["\']serialized-server-data["\'][^>]*>(.*?)</script>', page_html or "", re.S | re.I):
+        try:
+            data = json.loads(match.group(1))
+        except (ValueError, TypeError):
+            continue
+        if target_id:
+            stack = [data]
+            while stack:
+                node = stack.pop()
+                if isinstance(node, dict):
+                    if node.get("hasInAppPurchases") is True and str(node.get("adamId") or "").strip() == target_id:
+                        return True
+                    stack.extend(node.values())
+                elif isinstance(node, list):
+                    stack.extend(node)
+        elif isinstance(data, dict):
+            for item in data.get("data") or []:
+                inner = item.get("data") if isinstance(item, dict) else None
+                if not isinstance(inner, dict):
+                    continue
+                title_odp = inner.get("titleOfferDisplayProperties")
+                if isinstance(title_odp, dict) and title_odp.get("hasInAppPurchases") is True:
+                    return True
+                lockup = inner.get("lockup")
+                lockup_odp = lockup.get("offerDisplayProperties") if isinstance(lockup, dict) else None
+                if isinstance(lockup_odp, dict) and lockup_odp.get("hasInAppPurchases") is True:
+                    return True
+    return False
+
+
 def _audit_all_google_apps(ordered, origin_storefront, *, emit=lambda m: None, stop=None):
     emit(f"Apple 开发者核验：正在逐一进入 {len(ordered)} 个 Google 官方软件检查内购/订阅列表")
     limiter = AppleRateLimiter(max_concurrency=4, min_interval=0.22)
@@ -245,9 +280,10 @@ def _audit_all_google_apps(ordered, origin_storefront, *, emit=lambda m: None, s
         if stop and stop.is_set():
             return app_id, app_name, "error", None
         primary_sf = origin_storefront.get(app_id, "us")
-        candidates = [primary_sf] if primary_sf == "us" else [primary_sf, "us"]
+        candidates = list(dict.fromkeys([primary_sf, "us", "in", "tr"]))
         sess = get_session()
         headers = {"Accept-Language": "en-US,en;q=0.9", "Cache-Control": "no-cache"}
+        last_no_iap_meta = None
         for sf in candidates:
             url = f"https://apps.apple.com/{sf}/app/id{app_id}"
             for _ in range(1, 4):
@@ -271,23 +307,21 @@ def _audit_all_google_apps(ordered, origin_storefront, *, emit=lambda m: None, s
                     limiter.note_success()
                     pair_count = count_iap_pairs(resp.text)
                     final_sf = (urlparse(resp.url).path.strip("/").split("/", 1)[0] or sf).upper()
-                    if pair_count > 0 or app_id in APPLE_APPS:
+                    if pair_count > 0 or has_iap_flag(resp.text, app_id) or app_id in APPLE_APPS:
                         return app_id, app_name, "iap", None
-                    return (
-                        app_id,
-                        app_name,
-                        "no_iap",
-                        {
-                            "appId": app_id,
-                            "appName": app_name,
-                            "checkedStorefront": final_sf,
-                            "sourceUrl": resp.url,
-                            "checkedAt": now_iso(),
-                            "hasInAppPurchases": False,
-                            "reason": "已进入该 Google 官方软件商店页核验：无任何 App 内购买/订阅项",
-                        },
-                    )
+                    last_no_iap_meta = {
+                        "appId": app_id,
+                        "appName": app_name,
+                        "checkedStorefront": final_sf,
+                        "sourceUrl": resp.url,
+                        "checkedAt": now_iso(),
+                        "hasInAppPurchases": False,
+                        "reason": "已进入该 Google 官方软件商店页核验：无任何 App 内购买/订阅项",
+                    }
+                    break
                 break
+        if last_no_iap_meta is not None:
+            return app_id, app_name, "no_iap", last_no_iap_meta
         return app_id, app_name, "iap" if app_id in APPLE_APPS else "unknown", None
 
     iap_apps = {}

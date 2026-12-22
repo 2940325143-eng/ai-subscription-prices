@@ -31,7 +31,7 @@ export const PRODUCT_CONFIG = Object.freeze({
     mode: 'fixed_channels',
     title: 'Google AI Ultra',
     eyebrow: 'OFFICIAL WEB + APP STORE · MONTHLY ONLY',
-    description: 'Google AI Ultra 5×（20 TB）与 20×（30 TB）全球月价。官网通过住宅代理同会话核验当地 IP、本币与数字；App Store 扫描 Google 全部 16 款含内购软件并按涨价后新开用户取最高有效月价。',
+    description: 'Google AI Ultra 5×（20 TB）与 20×（30 TB）全球月价。官网通过住宅代理同会话核验当地 IP、本币与数字；App Store 扫描 Google 全部含内购软件并按涨价后新开用户取最高有效月价。',
     note: '官网仅采用 Google 官方地区正常月付标价（确系仅收美元地区按美元折算）。App Store 每日 05:05 直连巡检，同币种低于官网 65%（如仅老用户旧续订价进 Top 10）将标黄并移出最低价看板。',
     plans: Object.freeze([
       { key: 'ultra5x', label: 'Ultra 5× (20 TB)', badge: '5×', badgeClass: '', channels: ['web', 'apple'], group: 'personal' },

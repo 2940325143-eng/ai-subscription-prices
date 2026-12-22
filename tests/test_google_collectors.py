@@ -95,9 +95,81 @@ class GoogleAndWebCollectorTests(unittest.TestCase):
         self.assertEqual(cell["evidence"]["supersededGrandfatheredPrices"], [149.99])
 
     def test_google_apps_helpers(self):
-        ordered = google_apps.order_app_map({"999": "Other", "1451784328": "Google One", "6477489729": "Google Gemini"})
-        self.assertEqual(list(ordered.keys()), ["6477489729", "1451784328", "999"])
+        ordered = google_apps.order_app_map(
+            {
+                "999": "Other",
+                "909319292": "Google Calendar",
+                "6825611661": "Google Antigravity",
+                "1451784328": "Google One",
+                "6477489729": "Google Gemini",
+            }
+        )
+        self.assertEqual(
+            list(ordered.keys()),
+            ["6477489729", "1451784328", "6825611661", "909319292", "999"],
+        )
+        self.assertIn("6825611661", google_apps.APPLE_APPS)
         self.assertEqual(google_apps.count_iap_pairs('<script id="serialized-server-data">{"$kind":"textPair","leadingText":"A","trailingText":"$1"}</script>'), 1)
+        self.assertTrue(
+            google_apps.has_iap_flag(
+                '<script id="serialized-server-data">{"adamId":"6825611661","hasInAppPurchases":true}</script>',
+                "6825611661",
+            )
+        )
+        # Other apps in moreByDeveloper must NOT falsely trigger has_iap_flag for target app.
+        self.assertFalse(
+            google_apps.has_iap_flag(
+                '<script id="serialized-server-data">{"shelfMapping":{"moreByDeveloper":{"items":[{"offerDisplayProperties":{"adamId":"544007664","hasInAppPurchases":true}}]}},"titleOfferDisplayProperties":{"adamId":"388497605","hasInAppPurchases":false}}</script>',
+                "388497605",
+            )
+        )
+        self.assertTrue(
+            google_apps.has_iap_flag(
+                '<script id="serialized-server-data">{"data":[{"data":{"titleOfferDisplayProperties":{"adamId":"6825611661","hasInAppPurchases":true}}}]}</script>'
+            )
+        )
+        self.assertFalse(google_apps.has_iap_flag(""))
+
+    def test_audit_all_google_apps_falls_back_to_in_tr_and_iap_flag(self):
+        from unittest.mock import patch
+
+        class FakeResp:
+            def __init__(self, status_code, text, url):
+                self.status_code = status_code
+                self.text = text
+                self.url = url
+                self.headers = {}
+
+        class FakeSession:
+            def __init__(self, **_kwargs):
+                self.seen = []
+
+            def get(self, url, **_kwargs):
+                self.seen.append(url)
+                if "id999001" in url and "/in/" in url:
+                    return FakeResp(
+                        200,
+                        '<script id="serialized-server-data">{"adamId":"999001","hasInAppPurchases":true}</script>',
+                        url,
+                    )
+                return FakeResp(
+                    200,
+                    '<script id="serialized-server-data">{"shelfMapping":{"moreByDeveloper":{"items":[{"offerDisplayProperties":{"adamId":"544007664","hasInAppPurchases":true}}]}},"titleOfferDisplayProperties":{"adamId":"999002","hasInAppPurchases":false}}</script>',
+                    url,
+                )
+
+            def close(self):
+                pass
+
+        with patch.object(google_apps.requests, "Session", FakeSession):
+            iap_apps, no_iap_apps = google_apps._audit_all_google_apps(
+                {"999001": "New IAP App", "999002": "Plain Free App"},
+                {"999001": "us", "999002": "us"},
+            )
+        self.assertIn("999001", iap_apps)
+        self.assertNotIn("999001", no_iap_apps)
+        self.assertIn("999002", no_iap_apps)
+        self.assertIn("6825611661", iap_apps)
 
 
 if __name__ == "__main__":
