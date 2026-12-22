@@ -302,6 +302,17 @@ table.refurb-table td.refurb-link-cell { white-space: nowrap; padding: 10px 12px
 }
 .refurb-buy-link:hover { background: #eaf2ff; border-color: #9ec0ee; }
 .refurb-specs-card { font-size: 11px; color: #5b6d86; margin-top: 4px; line-height: 1.4; }
+.refurb-spec-filters { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.refurb-select-field {
+  display: inline-flex; align-items: center; gap: 6px;
+  background: #fff; border: 1px solid #dfe6ef; border-radius: 9px;
+  padding: 5px 10px; font-size: 12px; color: #5b6c84; white-space: nowrap;
+}
+.refurb-select-field:focus-within { border-color: #80ace9; box-shadow: 0 0 0 2px #e4efff; }
+.refurb-select-field select {
+  border: 0; outline: none; background: transparent; color: var(--ink);
+  font-size: 12px; font-weight: 600; cursor: pointer; padding-right: 4px;
+}
 .giftcard-link:hover { background: #e9f2ff; border-color: #9dc2f4; text-decoration: underline; }
 .giftcard-link-cta {
   font-size: 11px; font-weight: 600; color: #1659b7; white-space: nowrap;

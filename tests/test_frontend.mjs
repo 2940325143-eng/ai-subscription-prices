@@ -21,6 +21,7 @@ import {
   formatOneTimeConverted,
   formatProductFreshness,
   formatTime,
+  getAppleRefurbishedSpecOptions,
   minimumPricesForProduct,
   normalizeDisplayCurrency,
   productFromHash,
@@ -542,8 +543,8 @@ test('apple_refurbished sorts ascending by converted price and formats one-time 
     macMini: {
       regions: [{ code: 'JP', name: '日本', status: 'out_of_stock', count: 0 }],
       items: [
-        { id: 'HK:2', category: 'mac_mini', countryCode: 'HK', countryName: '香港', modelLabel: 'Mac mini M4 Pro', memory: '48 GB', storage: '1 TB', amount: 18000, currency: 'HKD' },
-        { id: 'KR:1', category: 'mac_mini', countryCode: 'KR', countryName: '韩国', modelLabel: 'Mac mini M4', memory: '16 GB', storage: '256 GB', amount: 1600000, currency: 'KRW' },
+        { id: 'HK:2', category: 'mac_mini', countryCode: 'HK', countryName: '香港', modelLabel: 'Mac mini M4 Pro', chip: 'M4 Pro', memory: '48 GB', storage: '1 TB', amount: 18000, currency: 'HKD' },
+        { id: 'KR:1', category: 'mac_mini', countryCode: 'KR', countryName: '韩国', modelLabel: 'Mac mini M4', chip: 'M4', memory: '16 GB', storage: '256 GB', amount: 1600000, currency: 'KRW' },
       ],
     },
     iphoneJp: {
@@ -568,4 +569,18 @@ test('apple_refurbished sorts ascending by converted price and formats one-time 
   const fSearch = filterAppleRefurbished(prod, 'all', '48 gb', fx, 'EUR');
   assert.equal(fSearch.macMini.length, 1);
   assert.equal(fSearch.iphoneJp.length, 0);
+
+  const specOpts = getAppleRefurbishedSpecOptions(prod);
+  assert.deepEqual(specOpts.chips, ['M4', 'M4 Pro']);
+  assert.deepEqual(specOpts.memories, ['16 GB', '48 GB']);
+
+  const fChip = filterAppleRefurbished(prod, 'all', '', fx, 'CNY', { chip: 'M4 Pro' });
+  assert.equal(fChip.macMini.length, 1);
+  assert.equal(fChip.macMini[0].item.countryCode, 'HK');
+  assert.equal(fChip.includeIphone, false);
+
+  const fMem = filterAppleRefurbished(prod, 'all', '', fx, 'CNY', { memory: '16 GB' });
+  assert.equal(fMem.macMini.length, 1);
+  assert.equal(fMem.macMini[0].item.countryCode, 'KR');
+  assert.equal(fMem.includeIphone, false);
 });

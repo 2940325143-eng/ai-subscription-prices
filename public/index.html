@@ -128,10 +128,20 @@
           <div class="toggle-filters">
             <label id="verifiedOnlyLabel" class="filter-label"><input id="verifiedOnlyInput" type="checkbox">只看有有效月价</label>
             <label id="suspectOnlyLabel" class="filter-label"><input id="suspectOnlyInput" type="checkbox">只看疑似旧续订价</label>
-            <label class="search-field">
+            <label id="searchField" class="search-field">
               <span aria-hidden="true">⌕</span>
               <input id="searchInput" type="search" autocomplete="off" aria-label="搜索国家名称、地区代码或套餐" placeholder="搜索国家 / 代码">
             </label>
+            <div id="refurbSpecFilters" class="refurb-spec-filters" hidden>
+              <label class="refurb-select-field">
+                <span>芯片</span>
+                <select id="refurbChipSelect" aria-label="筛选芯片"></select>
+              </label>
+              <label class="refurb-select-field">
+                <span>内存</span>
+                <select id="refurbMemorySelect" aria-label="筛选内存"></select>
+              </label>
+            </div>
           </div>
         </div>
       </div>

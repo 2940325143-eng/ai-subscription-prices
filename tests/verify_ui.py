@@ -521,6 +521,8 @@ def main() -> int:
                 assert not page.evaluate("document.documentElement.scrollWidth > window.innerWidth"), f"Apple Refurbished overflow at {vp}"
                 assert page.locator("#minimumSection").is_visible()
                 assert not page.locator("#appleUpdatedItem").is_visible()
+                assert not page.locator("#searchField").is_visible(), f"Search box should be hidden on Apple Refurbished at {vp}"
+                assert page.locator("#refurbSpecFilters").is_visible(), f"Chip/Memory filters must be visible on Apple Refurbished at {vp}"
                 assert page.locator("#refurbRegionStrip .refurb-region-chip").count() == 5
                 assert page.locator("#minimumGrid .minimum-card").count() == 2
                 ref_min_text = page.locator("#minimumGrid").inner_text()
@@ -537,6 +539,13 @@ def main() -> int:
                 assert "¥" in page.locator("#minimumGrid").inner_text()
 
                 if vp["width"] == 1440:
+                    page.locator("#refurbChipSelect").select_option("M4 Pro")
+                    assert "日区官翻 iPhone" not in page.locator("#tableBody").inner_text()
+                    assert "M4 Pro" in page.locator("#tableBody").inner_text()
+                    page.locator("#refurbMemorySelect").select_option("48 GB")
+                    assert "24 GB" not in page.locator("#tableBody").inner_text()
+                    page.locator("#refurbChipSelect").select_option("")
+                    page.locator("#refurbMemorySelect").select_option("")
                     page.get_by_role("button", name="官翻 Mac mini（5 地）").click()
                     assert "日区官翻 iPhone" not in page.locator("#tableBody").inner_text()
                     page.get_by_role("button", name="全部（Mac mini + iPhone）").click()
