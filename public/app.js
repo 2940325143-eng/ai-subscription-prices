@@ -1262,9 +1262,10 @@ function renderHeaderAndStats(prod) {
   }
   const searchField = document.getElementById('searchField');
   if (searchField) searchField.hidden = isRefurb;
+  const showRefurbSpecFilters = isRefurb && (state.tierFilter === 'mac_mini' || state.tierFilter === 'iphone_jp');
   const refurbSpecFilters = document.getElementById('refurbSpecFilters');
   if (refurbSpecFilters) {
-    refurbSpecFilters.hidden = !isRefurb;
+    refurbSpecFilters.hidden = !showRefurbSpecFilters;
   }
   const searchInput = document.getElementById('searchInput');
   if (searchInput) {
@@ -1439,6 +1440,12 @@ function renderFilterPills() {
       if (isCombo) {
         state.comboPage = 1;
       } else if (isRefurb) {
+        if (state.tierFilter !== 'mac_mini' && state.tierFilter !== 'iphone_jp') {
+          state.refurbChip = '';
+          state.refurbMemory = '';
+          state.refurbIphoneModel = '';
+          state.refurbIphoneStorage = '';
+        }
         const scrollBox = document.getElementById('priceTableScroll');
         if (scrollBox) scrollBox.scrollLeft = 0;
       } else if (isDynamic) {
@@ -2530,13 +2537,16 @@ function renderAppleRefurbishedView(prod) {
     }
   }
 
+  const useSpecFilter = state.tierFilter === 'mac_mini' || state.tierFilter === 'iphone_jp';
   const filtered = filterAppleRefurbished(
     prod,
     state.tierFilter,
     '',
     state.fx,
     state.displayCurrency,
-    isIphoneFilterMode
+    !useSpecFilter
+      ? {}
+      : isIphoneFilterMode
       ? { iphoneModel: state.refurbIphoneModel, iphoneStorage: state.refurbIphoneStorage }
       : { chip: state.refurbChip, memory: state.refurbMemory },
   );
@@ -2625,10 +2635,10 @@ function renderAppleRefurbishedView(prod) {
 
   const shownCount = filtered.macMini.length + filtered.iphoneJp.length;
   const specParts = [];
-  if (isIphoneFilterMode) {
+  if (useSpecFilter && isIphoneFilterMode) {
     if (state.refurbIphoneModel) specParts.push(`机型 ${state.refurbIphoneModel}`);
     if (state.refurbIphoneStorage) specParts.push(`容量 ${state.refurbIphoneStorage}`);
-  } else {
+  } else if (useSpecFilter) {
     if (state.refurbChip) specParts.push(`芯片 ${state.refurbChip}`);
     if (state.refurbMemory) specParts.push(`内存 ${state.refurbMemory}`);
   }

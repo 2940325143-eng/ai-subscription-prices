@@ -522,7 +522,7 @@ def main() -> int:
                 assert page.locator("#minimumSection").is_visible()
                 assert not page.locator("#appleUpdatedItem").is_visible()
                 assert not page.locator("#searchField").is_visible(), f"Search box should be hidden on Apple Refurbished at {vp}"
-                assert page.locator("#refurbSpecFilters").is_visible(), f"Chip/Memory filters must be visible on Apple Refurbished at {vp}"
+                assert not page.locator("#refurbSpecFilters").is_visible(), f"Spec filters must be hidden on '全部' view at {vp}"
                 assert page.locator("#refurbRegionStrip").count() == 0
                 assert page.locator("#minimumGrid .minimum-card").count() == 2
                 ref_min_text = page.locator("#minimumGrid").inner_text()
@@ -539,14 +539,17 @@ def main() -> int:
                 assert "¥" in page.locator("#minimumGrid").inner_text()
 
                 if vp["width"] == 1440:
+                    # Mac mini view shows 芯片 / 内存 dropdowns
+                    page.get_by_role("button", name="官翻 Mac mini（5 地）").click()
+                    assert page.locator("#refurbSpecFilters").is_visible(), "Mac mini filter must show chip/memory dropdowns"
+                    assert page.locator("#refurbPrimaryLabel").inner_text().strip() == "芯片"
+                    assert page.locator("#refurbSecondaryLabel").inner_text().strip() == "内存"
                     page.locator("#refurbChipSelect").select_option("M4 Pro")
                     assert "日区官翻 iPhone" not in page.locator("#tableBody").inner_text()
                     assert "M4 Pro" in page.locator("#tableBody").inner_text()
                     page.locator("#refurbMemorySelect").select_option("48 GB")
                     assert "24 GB" not in page.locator("#tableBody").inner_text()
-                    page.locator("#refurbChipSelect").select_option("")
-                    page.locator("#refurbMemorySelect").select_option("")
-                    # Switch to iPhone filter -> dropdowns switch to 机型 / 容量
+                    # Switch to iPhone view -> dropdowns switch to 机型 / 容量
                     page.get_by_role("button", name="日区官翻 iPhone", exact=True).click()
                     assert page.locator("#refurbSpecFilters").is_visible(), "iPhone filter must also show model/storage dropdowns"
                     assert page.locator("#refurbPrimaryLabel").inner_text().strip() == "机型"
@@ -554,12 +557,14 @@ def main() -> int:
                     page.locator("#refurbMemorySelect").select_option("1 TB")
                     assert "128 GB" not in page.locator("#tableBody").inner_text()
                     assert "1 TB" in page.locator("#tableBody").inner_text()
-                    page.locator("#refurbMemorySelect").select_option("")
-                    page.get_by_role("button", name="官翻 Mac mini（5 地）").click()
-                    assert page.locator("#refurbPrimaryLabel").inner_text().strip() == "芯片"
-                    assert page.locator("#refurbSecondaryLabel").inner_text().strip() == "内存"
-                    assert "日区官翻 iPhone" not in page.locator("#tableBody").inner_text()
+                    # Switching to a country pill also hides dropdowns and resets active filters
+                    page.get_by_role("button", name="🇰🇷 韩国", exact=True).click()
+                    assert not page.locator("#refurbSpecFilters").is_visible(), "Spec filters must hide on country pills"
+                    assert "M4" in page.locator("#tableBody").inner_text()
+                    # Switching back to 全部 hides dropdowns and resets active filters
                     page.get_by_role("button", name="全部（Mac mini + iPhone）").click()
+                    assert not page.locator("#refurbSpecFilters").is_visible(), "Spec filters must hide when returning to 全部"
+                    assert "M4" in page.locator("#tableBody").inner_text() and "128 GB" in page.locator("#tableBody").inner_text()
                     page.locator("table.refurb-table .refurb-model-btn").first.click()
                     rf_detail = page.locator("#detailBody").inner_text()
                     assert "官方型号" in rf_detail and "三币种参考" in rf_detail and "一次买断" in rf_detail
