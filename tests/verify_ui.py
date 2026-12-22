@@ -523,7 +523,7 @@ def main() -> int:
                 assert not page.locator("#appleUpdatedItem").is_visible()
                 assert not page.locator("#searchField").is_visible(), f"Search box should be hidden on Apple Refurbished at {vp}"
                 assert page.locator("#refurbSpecFilters").is_visible(), f"Chip/Memory filters must be visible on Apple Refurbished at {vp}"
-                assert page.locator("#refurbRegionStrip .refurb-region-chip").count() == 5
+                assert page.locator("#refurbRegionStrip").count() == 0
                 assert page.locator("#minimumGrid .minimum-card").count() == 2
                 ref_min_text = page.locator("#minimumGrid").inner_text()
                 assert "¥" in ref_min_text and "/ 月" not in ref_min_text, f"Refurbished min cards must show CNY one-time price at {vp}: {ref_min_text}"

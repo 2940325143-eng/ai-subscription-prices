@@ -2454,7 +2454,6 @@ function openRefurbDetailDialog(item) {
 function renderAppleRefurbishedView(prod) {
   const curMeta = displayCurrencyMeta(state.displayCurrency);
   const grid = document.getElementById('minimumGrid');
-  const strip = document.getElementById('refurbRegionStrip');
   const table = document.getElementById('priceTable');
   const thead = document.getElementById('tableHead');
   const tbody = document.getElementById('tableBody');
@@ -2494,27 +2493,6 @@ function renderAppleRefurbishedView(prod) {
   document.getElementById('minimumSubtle').textContent = `按${curMeta.label}升序 · 点击卡片查看完整配置与官网链接`;
 
   const miniRegions = prod?.macMini?.regions || [];
-  if (strip) {
-    strip.hidden = false;
-    strip.innerHTML = miniRegions
-      .map((r) => {
-        const cls = r.status === 'in_stock' ? 'in-stock' : r.status === 'error' ? 'error' : 'out-of-stock';
-        const statusText = r.status === 'in_stock' ? `${r.count} 款有货` : r.status === 'error' ? '抓取异常' : '缺货 (0)';
-        const active = state.tierFilter === r.code ? 'active' : '';
-        return `<button type="button" class="refurb-region-chip ${cls} ${active}" data-refurb-region="${escapeHTML(r.code)}" title="${escapeHTML(r.errorReason || r.name)}">
-          <span class="refurb-chip-dot" aria-hidden="true"></span>
-          <span>${escapeHTML(r.flag || '')} ${escapeHTML(r.name)} · Mac mini ${escapeHTML(statusText)}</span>
-        </button>`;
-      })
-      .join('');
-    strip.querySelectorAll('[data-refurb-region]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const code = btn.dataset.refurbRegion;
-        state.tierFilter = state.tierFilter === code ? 'all' : code;
-        renderAll();
-      });
-    });
-  }
 
   const isIphoneFilterMode = state.tierFilter === 'iphone_jp';
   const primaryLabel = document.getElementById('refurbPrimaryLabel');
@@ -2974,8 +2952,6 @@ function renderAll() {
   const isRefurb = isRefurbishedProduct(state.activeProduct);
   const pager = document.getElementById('comboPager');
   if (pager && !isCombo) pager.hidden = true;
-  const refurbStrip = document.getElementById('refurbRegionStrip');
-  if (refurbStrip && !isRefurb) refurbStrip.hidden = true;
   renderHeaderAndStats(prod);
   renderFilterPills();
   if (isRefurb) {

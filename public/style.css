@@ -248,22 +248,6 @@ table.giftcard-table td.gc-link-cell { padding: 12px 14px; border-left: 1px soli
   max-width: 100%; overflow-wrap: anywhere;
   transition: background-color .15s, border-color .15s;
 }
-.refurb-region-strip {
-  display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px;
-}
-.refurb-region-chip {
-  display: inline-flex; align-items: center; gap: 6px; padding: 6px 11px;
-  border-radius: 999px; border: 1px solid #dce4ef; background: #fff;
-  color: #3f516c; font-size: 12px; font-weight: 550; cursor: pointer;
-  transition: border-color .15s, background-color .15s, color .15s;
-}
-.refurb-region-chip:hover { border-color: #9ec0ee; background: #f3f8ff; color: var(--blue); }
-.refurb-region-chip.active { background: #1a73e8; border-color: #1a73e8; color: #fff; }
-.refurb-region-chip.in-stock .refurb-chip-dot { background: #12805c; }
-.refurb-region-chip.out-of-stock .refurb-chip-dot { background: #9aa6b8; }
-.refurb-region-chip.error .refurb-chip-dot { background: #c24141; }
-.refurb-region-chip.active .refurb-chip-dot { background: #fff; }
-.refurb-chip-dot { width: 7px; height: 7px; border-radius: 50%; flex: 0 0 auto; }
 table.refurb-table { width: 100%; min-width: 780px; }
 table.refurb-table td.rank-cell { position: static; width: 42px; min-width: 42px; max-width: 42px; text-align: center; }
 table.refurb-table th.refurb-num-head { text-align: right; white-space: nowrap; }
