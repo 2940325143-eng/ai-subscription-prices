@@ -1,7 +1,7 @@
 """Apple Certified Refurbished collector (zero-proxy direct).
 
 Tracks official Apple Certified Refurbished inventory for:
-  - Mac mini across JP, KR, SG, TW, and HK (MO has no official online store)
+  - Mac mini across JP, KR, SG, TW, HK, and US (MO has no official online store)
   - iPhone on Apple Japan (JP is the only one of the 6 regions offering
     official certified refurbished iPhones)
 
@@ -69,6 +69,15 @@ MAC_MINI_REGIONS: tuple[dict[str, str], ...] = (
         "currency": "HKD",
         "url": "https://www.apple.com/hk-zh/shop/refurbished/mac/mac-mini",
         "fallbackUrl": "https://www.apple.com/hk-zh/shop/refurbished/mac",
+    },
+    {
+        "code": "US",
+        "name": "美国",
+        "nameEn": "United States",
+        "flag": "🇺🇸",
+        "currency": "USD",
+        "url": "https://www.apple.com/shop/refurbished/mac/mac-mini",
+        "fallbackUrl": "https://www.apple.com/shop/refurbished/mac",
     },
 )
 
@@ -431,7 +440,7 @@ def collect_all(
     prev_ip_region = ((existing or {}).get("iphoneJp") or {}).get("region")
     prev_ip_items = ((existing or {}).get("iphoneJp") or {}).get("items") or []
 
-    emit("苹果官翻巡检开始：Mac mini（日/韩/新/台/港 5 地）+ 日区 iPhone")
+    emit("苹果官翻巡检开始：Mac mini（日/韩/新/台/港/美 6 地）+ 日区 iPhone")
     tasks: list[tuple[str, dict[str, str], dict[str, Any] | None, list[dict[str, Any]]]] = [
         ("mac_mini", reg, prev_mini_regions.get(reg["code"]), prev_mini_items_by_cc.get(reg["code"], []))
         for reg in MAC_MINI_REGIONS

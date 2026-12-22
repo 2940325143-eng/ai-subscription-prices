@@ -246,19 +246,20 @@ export const PRODUCT_CONFIG = Object.freeze({
     disableSuspectGuard: true,
     title: '苹果官翻',
     eyebrow: 'OFFICIAL APPLE CERTIFIED REFURBISHED · ZERO PROXY · DAILY 05:05',
-    description: '零住宅代理每日 05:05 自动直连苹果官网翻新专区，追踪日本、韩国、新加坡、台湾、香港 5 地官翻 Mac mini 与日本官网官翻 iPhone 实时库存与含税/当地官网标价，全部按当前所选币种（人民币 / 港币 / 欧元）升序排列。',
-    note: '仅收录 Apple 官方认证翻新直售库存（含一年官方保修与直达链接）；价格为一次性买断总价，随顶部「人民币 / 港币 / 欧元」切换实时重算。',
-    footnote: '澳门（MO）无苹果官方线上商店；韩国、新加坡、台湾、香港官网未开放官翻 iPhone 服务，仅日本官网直售官翻 iPhone。库存实时变动，某地显示「暂时缺货（0 款）」表示已开放该服务但当前暂无上架；每日北京时间 05:05 自动复查补货。',
+    description: '零住宅代理每日 05:05 自动直连苹果官网翻新专区，追踪日本、韩国、新加坡、台湾、香港、美国 6 地官翻 Mac mini 与日本官网官翻 iPhone 实时库存与官网标价，全部按当前所选币种（人民币 / 港币 / 欧元）升序排列。',
+    note: '仅收录 Apple 官方认证翻新直售库存（含一年官方保修与直达链接）；价格为一次性买断总价，随顶部「人民币 / 港币 / 欧元」切换实时重算。注意美区标价不含州消费税，其余 5 地为含税或免税价。',
+    footnote: '澳门（MO）无苹果官方线上商店；韩国、新加坡、台湾、香港官网未开放官翻 iPhone 服务，仅日本官网直售官翻 iPhone。美区 Mac mini 标价不含州消费税。库存实时变动，某地显示「暂时缺货（0 款）」表示已开放该服务但当前暂无上架；每日北京时间 05:05 自动复查补货。',
     plans: Object.freeze([]),
     filters: Object.freeze([
       { key: 'all', label: '全部（Mac mini + iPhone）' },
-      { key: 'mac_mini', label: '官翻 Mac mini（5 地）' },
+      { key: 'mac_mini', label: '官翻 Mac mini（6 地）' },
       { key: 'iphone_jp', label: '日区官翻 iPhone' },
       { key: 'JP', label: '🇯🇵 日本' },
       { key: 'KR', label: '🇰🇷 韩国' },
       { key: 'SG', label: '🇸🇬 新加坡' },
       { key: 'TW', label: '🇹🇼 台湾' },
       { key: 'HK', label: '🇭🇰 香港' },
+      { key: 'US', label: '🇺🇸 美国' },
     ]),
   }),
 });
@@ -466,7 +467,7 @@ export function filterAppleRefurbished(
       .toLowerCase();
     return hay.includes(q);
   };
-  const regionCodes = new Set(['JP', 'KR', 'SG', 'TW', 'HK']);
+  const regionCodes = new Set(['JP', 'KR', 'SG', 'TW', 'HK', 'US']);
   const includeMini = !hasIphoneSpecFilter && (filterKey === 'all' || filterKey === 'mac_mini' || regionCodes.has(filterKey));
   const includeIphone = !hasMiniSpecFilter && (filterKey === 'all' || filterKey === 'iphone_jp' || filterKey === 'JP');
 
@@ -1292,7 +1293,7 @@ function renderHeaderAndStats(prod) {
   const tableTitleEl = document.getElementById('tableTitle');
   if (tableTitleEl) {
     tableTitleEl.textContent = isRefurb
-      ? '苹果官翻 Mac mini（5 地）与日区 iPhone 升序列表'
+      ? '苹果官翻 Mac mini（6 地）与日区 iPhone 升序列表'
       : isGiftCards
       ? '苹果官网直售礼品卡（支持 App Store 应用内购）'
       : isCombo
@@ -1325,7 +1326,7 @@ function renderHeaderAndStats(prod) {
   if (isRefurb) {
     const s = prod?.summary || {};
     document.getElementById('candidateCount').textContent = String(s.totalItems ?? ((prod?.macMini?.items?.length || 0) + (prod?.iphoneJp?.items?.length || 0)));
-    document.getElementById('validCount').textContent = `${s.macMiniInStockRegions ?? 0} / ${s.macMiniRegions ?? 5}`;
+    document.getElementById('validCount').textContent = `${s.macMiniInStockRegions ?? 0} / ${s.macMiniRegions ?? 6}`;
     document.getElementById('suspectCount').textContent = '0';
     document.getElementById('historyRetainedCount').textContent = '0';
   } else if (isGiftCards) {
@@ -2444,7 +2445,7 @@ function openRefurbDetailDialog(item) {
 
   document.getElementById('detailBody').innerHTML = `
     <div class="detail-price">${escapeHTML(formatMoney(item.amount, item.currency))}</div>
-    <div class="detail-eur">${escapeHTML(formatOneTimeConverted(valActive))}（一次买断 · Apple 官方认证翻新）</div>
+    <div class="detail-eur">${escapeHTML(formatOneTimeConverted(valActive))}（一次买断 · Apple 官方认证翻新${item.countryCode === 'US' ? ' · 不含州消费税' : ''}）</div>
     <div class="detail-reason">${escapeHTML(item.title || item.modelLabel)}</div>
     <dl class="detail-grid">
       <dt>官方型号</dt><dd>${escapeHTML(item.partNumber || '—')}</dd>
@@ -2489,7 +2490,7 @@ function renderAppleRefurbishedView(prod) {
     </button>`;
   };
   grid.innerHTML =
-    cardHtml('官翻 Mac mini 最低', '5 地比价', miniBest, '5 地当前均暂无库存', '', 'mini') +
+    cardHtml('官翻 Mac mini 最低', '6 地比价', miniBest, '6 地当前均暂无库存', '', 'mini') +
     cardHtml('日区官翻 iPhone 最低', '仅日本直售', ipBest, '日本当前暂无库存', 'purple', 'iphone');
   grid.querySelectorAll('[data-refurb-best]').forEach((btn) => {
     btn.addEventListener('click', () => {
@@ -2605,7 +2606,7 @@ function renderAppleRefurbishedView(prod) {
   const chunks = [];
   if (filtered.includeMini) {
     if (state.tierFilter === 'all') {
-      chunks.push(`<tr class="refurb-section-row"><td colspan="7">💻 官翻 Mac mini（日 / 韩 / 新 / 台 / 港 升序 · 共 ${filtered.macMini.length} 款）</td></tr>`);
+      chunks.push(`<tr class="refurb-section-row"><td colspan="7">💻 官翻 Mac mini（日 / 韩 / 新 / 台 / 港 / 美 升序 · 共 ${filtered.macMini.length} 款）</td></tr>`);
     }
     if (filtered.macMini.length) {
       chunks.push(renderRows(filtered.macMini));
@@ -2615,7 +2616,7 @@ function renderAppleRefurbishedView(prod) {
         ? '没有符合所选芯片 / 内存条件的官翻 Mac mini。'
         : regionName
         ? `${regionName}当前暂无官翻 Mac mini 库存（0 款），每日 05:05 自动复查补货。`
-        : '5 地当前均暂无官翻 Mac mini 库存。';
+        : '6 地当前均暂无官翻 Mac mini 库存。';
       chunks.push(`<tr class="empty-table"><td colspan="7">${escapeHTML(msg)}</td></tr>`);
     }
   }
@@ -2837,7 +2838,7 @@ function renderAdminBody() {
             <option value="apple_music">仅 Apple Music 家庭（独立 + 加购，零代理）</option>
             <option value="apple_one">仅 Apple One（家庭 + 高级，零代理）</option>
             <option value="apple_gift_cards">仅苹果直售礼品卡（23 国链接核验，零代理）</option>
-            <option value="apple_refurbished">仅苹果官翻（Mac mini 5 地 + 日区 iPhone，零代理）</option>
+            <option value="apple_refurbished">仅苹果官翻（Mac mini 6 地 + 日区 iPhone，零代理）</option>
           </select>
         </label>
         <label class="form-field">渠道范围

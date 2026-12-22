@@ -202,11 +202,11 @@ class PublisherAndMigrationTests(unittest.TestCase):
             self.assertTrue(r["buyUrl"].startswith("https://www.apple.com/"))
             self.assertIn("/shop/buy-giftcard/giftcard", r["buyUrl"])
 
-        # Apple Certified Refurbished Mac mini (5 regions) + JP iPhone snapshot integrity
+        # Apple Certified Refurbished Mac mini (6 regions) + JP iPhone snapshot integrity
         rf = pub["products"]["apple_refurbished"]
         self.assertTrue(rf.get("webOnly"))
-        self.assertEqual([r["code"] for r in rf["macMini"]["regions"]], ["JP", "KR", "SG", "TW", "HK"])
-        self.assertEqual(rf["summary"]["macMiniRegions"], 5)
+        self.assertEqual([r["code"] for r in rf["macMini"]["regions"]], ["JP", "KR", "SG", "TW", "HK", "US"])
+        self.assertEqual(rf["summary"]["macMiniRegions"], 6)
         self.assertEqual(rf["summary"]["errorRegions"], 0)
         rates = pub["fx"]["rates"]
         for bucket in (rf["macMini"]["items"], rf["iphoneJp"]["items"]):

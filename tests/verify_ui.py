@@ -549,7 +549,7 @@ def main() -> int:
 
                 if vp["width"] == 1440:
                     # Mac mini view shows 芯片 / 内存 dropdowns
-                    page.get_by_role("button", name="官翻 Mac mini（5 地）").click()
+                    page.get_by_role("button", name="官翻 Mac mini（6 地）").click()
                     assert page.locator("#refurbSpecFilters").is_visible(), "Mac mini filter must show chip/memory dropdowns"
                     assert page.locator("#refurbPrimaryLabel").inner_text().strip() == "芯片"
                     assert page.locator("#refurbSecondaryLabel").inner_text().strip() == "内存"
@@ -567,6 +567,8 @@ def main() -> int:
                     assert "128 GB" not in page.locator("#tableBody").inner_text()
                     assert "1 TB" in page.locator("#tableBody").inner_text()
                     # Switching to a country pill also hides dropdowns and resets active filters
+                    page.get_by_role("button", name="🇺🇸 美国", exact=True).click()
+                    assert not page.locator("#refurbSpecFilters").is_visible(), "Spec filters must hide on US country pill"
                     page.get_by_role("button", name="🇰🇷 韩国", exact=True).click()
                     assert not page.locator("#refurbSpecFilters").is_visible(), "Spec filters must hide on country pills"
                     assert "M4" in page.locator("#tableBody").inner_text()
