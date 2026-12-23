@@ -42,6 +42,8 @@ COLLECTIONS: tuple[dict[str, str], ...] = (
 )
 
 CONFIGURATOR_API = "https://www.microsoft.com/msstoreapiprod/api/configurator?productId={product_id}&locale=en-US"
+DISPLAYCATALOG_API = "https://displaycatalog.mp.microsoft.com/v7.0/products?bigIds={product_id}&market=US&languages=en-US"
+AUTOSUGGEST_API = "https://www.microsoft.com/msstoreapiprod/api/autosuggest?market=en-US&clientId=7F27B536-CF6B-4C65-8638-A0F8CBDFCA65&sources=Iris-Products&filter=+ClientType:StoreWeb&counts=10&query={query}"
 ANY_PRODUCT_LINK_RE = re.compile(r"/en-us/d/[a-z0-9\-]+/[a-z0-9]{10,16}", re.I)
 SURFACE_LINK_RE = re.compile(r"/en-us/d/(surface-[a-z0-9\-]+)/([a-z0-9]{10,16})", re.I)
 
@@ -372,12 +374,147 @@ def parse_configurator_product(
     return line_meta, items
 
 
+def parse_displaycatalog_product(
+    payload: dict[str, Any],
+    *,
+    slug: str,
+    product_id: str,
+    observed_at: str | None = None,
+) -> tuple[dict[str, Any] | None, list[dict[str, Any]]]:
+    """Fallback parser using Microsoft DisplayCatalog v7 JSON when configurator API fails."""
+    products = (payload or {}).get("Products") if isinstance(payload, dict) else None
+    if not isinstance(products, list) or not products:
+        return None, []
+    prod = products[0] if isinstance(products[0], dict) else {}
+    loc_props = prod.get("LocalizedProperties") or []
+    parent_title = _clean_text((loc_props[0] if loc_props else {}).get("ProductTitle") or "")
+    avails = prod.get("DisplaySkuAvailabilities") or []
+    if not isinstance(avails, list) or not avails:
+        return None, []
+
+    parent_is_refurb = "refurb" in parent_title.lower() or "refurb" in slug.lower()
+    if not parent_is_refurb:
+        has_refurb = any(
+            "refurb" in str((((a.get("Sku") or {}).get("LocalizedProperties") or [{}])[0]).get("SkuTitle") or "").lower()
+            for a in avails
+            if isinstance(a, dict)
+        )
+        if not has_refurb:
+            return None, []
+
+    stamp = observed_at or now_iso()
+    channel = "business" if ("for business" in parent_title.lower() or "for-business" in slug.lower()) else "consumer"
+    pdp_url = f"https://www.microsoft.com/en-us/d/{slug}/{product_id}"
+    buy_url = f"https://www.microsoft.com/en-us/store/configure/{slug}/{product_id}" if len(avails) > 1 else pdp_url
+
+    items: list[dict[str, Any]] = []
+    seen_skus: set[str] = set()
+    for entry in avails:
+        if not isinstance(entry, dict):
+            continue
+        sku = entry.get("Sku") or {}
+        sku_id = _clean_text(sku.get("SkuId") or "")
+        sku_locs = sku.get("LocalizedProperties") or []
+        sku_title = _clean_text((sku_locs[0] if sku_locs else {}).get("SkuTitle") or parent_title)
+        if not parent_is_refurb and "refurb" not in sku_title.lower():
+            continue
+        sku_props = sku.get("Properties") or {}
+        mpn = _clean_text(sku_props.get("InventoryControlSkuId") or "")
+        avail_list = entry.get("Availabilities") or []
+        avail0 = avail_list[0] if (avail_list and isinstance(avail_list[0], dict)) else {}
+        price_obj = ((avail0.get("OrderManagementData") or {}).get("Price") or {})
+        amount = _parse_float(price_obj.get("ListPrice"))
+        currency = str(price_obj.get("CurrencyCode") or "USD").upper()
+        if amount is None or not re.fullmatch(r"[A-Z]{3}", currency):
+            continue
+        msrp = _parse_float(price_obj.get("MSRP"))
+        if msrp is not None and msrp <= amount:
+            msrp = None
+
+        dedup_key = f"{product_id}:{sku_id or mpn or sku_title}"
+        if dedup_key in seen_skus:
+            continue
+        seen_skus.add(dedup_key)
+
+        avail_props = avail0.get("Properties") if isinstance(avail0.get("Properties"), dict) else {}
+        if "InStock" in avail_props:
+            in_stock = avail_props.get("InStock") is True
+        else:
+            actions = [str(a).lower() for a in (avail0.get("Actions") or [])]
+            in_stock = "purchase" in actions
+
+        series = _detect_series(parent_title, sku_title)
+        screen_size = _format_screen_size("", f"{parent_title} {sku_title}")
+        model_label = _format_model_label(parent_title, sku_title, series, screen_size, channel)
+        chip = _extract_chip([], sku_title)
+        display = _extract_display([], sku_title)
+        mem_m = re.search(r"(\d+\s*GB)\s*(?:LPDDR\w*\s*)?RAM", sku_title, re.I)
+        memory = _format_size(mem_m.group(1) if mem_m else "")
+        stor_m = re.search(r"(\d+(?:\.\d+)?\s*(?:GB|TB))\s*(?:SSD|UFS|eMMC)", sku_title, re.I)
+        storage = _format_size(stor_m.group(1) if stor_m else "")
+        network = _extract_network({}, [], sku_title)
+        color = _extract_color({}, [part.strip() for part in sku_title.split(",")])
+        savings_text = f"Save ${msrp - amount:,.2f}" if msrp else ""
+
+        items.append({
+            "id": f"US:{dedup_key}",
+            "productId": product_id,
+            "productTitle": parent_title,
+            "skuId": sku_id,
+            "partNumber": mpn,
+            "series": series,
+            "channel": channel,
+            "channelLabel": "商用版" if channel == "business" else "个人版",
+            "countryCode": "US",
+            "countryName": "美国",
+            "flag": "🇺🇸",
+            "title": sku_title,
+            "modelLabel": model_label,
+            "screenSize": screen_size,
+            "chip": chip,
+            "display": display,
+            "memory": memory,
+            "storage": storage,
+            "network": network,
+            "color": color,
+            "inStock": in_stock,
+            "stockText": "有货" if in_stock else "缺货",
+            "amount": amount,
+            "msrp": msrp,
+            "savingsText": savings_text,
+            "currency": currency,
+            "taxNote": "不含州消费税",
+            "productUrl": buy_url,
+            "pdpUrl": pdp_url,
+            "sourceUrl": DISPLAYCATALOG_API.format(product_id=product_id),
+            "fallbackSource": "displaycatalog",
+            "observedAt": stamp,
+        })
+
+    if not items:
+        return None, []
+
+    line_meta = {
+        "productId": product_id,
+        "slug": slug,
+        "title": parent_title,
+        "series": items[0]["series"],
+        "channel": channel,
+        "skuCount": len(items),
+        "inStockCount": sum(1 for it in items if it["inStock"]),
+        "productUrl": pdp_url,
+        "configureUrl": buy_url,
+        "fallbackSource": "displaycatalog",
+    }
+    return line_meta, items
+
+
 def _discover_collection_products(session: requests.Session, col: dict[str, str], emit=lambda m: None) -> tuple[list[tuple[str, str]], str | None]:
     found: list[tuple[str, str]] = []
     seen: set[str] = set()
     last_err = None
     skip = 0
-    while skip <= 96:
+    while skip <= 240:
         url = col["url"] if skip == 0 else f"{col['url']}?s=store&skipitems={skip}"
         try:
             resp = session.get(url, timeout=18, allow_redirects=True, headers={"Cache-Control": "no-cache"})
@@ -404,7 +541,39 @@ def _discover_collection_products(session: requests.Session, col: dict[str, str]
     return found, last_err
 
 
-def _fetch_one_product(pair: tuple[str, str], observed_at: str) -> tuple[dict[str, Any] | None, list[dict[str, Any]], str | None]:
+def _discover_via_autosuggest(session: requests.Session, emit=lambda m: None) -> list[tuple[str, str]]:
+    """Emergency fallback discovery via Microsoft Store autosuggest API."""
+    found: dict[str, str] = {}
+    col_urls: list[str] = []
+    for query in ("surface+certified+refurbished", "certified+refurbished+surface"):
+        try:
+            resp = session.get(AUTOSUGGEST_API.format(query=query), timeout=12, headers={"Accept": "application/json"})
+            if resp.status_code != 200:
+                continue
+            data = resp.json()
+            for rs in data.get("ResultSets") or []:
+                for s in rs.get("Suggests") or []:
+                    u = str(s.get("Url") or "")
+                    if "/collections/" in u.lower():
+                        col_urls.append(u.split("?", 1)[0])
+                    for slug, pid in parse_collection_links(u):
+                        found.setdefault(pid, slug)
+        except Exception:
+            continue
+    for cu in dict.fromkeys(col_urls):
+        try:
+            resp = session.get(cu, timeout=18, allow_redirects=True, headers={"Cache-Control": "no-cache"})
+            if resp.status_code == 200:
+                for slug, pid in parse_collection_links(resp.text):
+                    found.setdefault(pid, slug)
+        except Exception:
+            continue
+    if found:
+        emit(f"Surface 官翻 autosuggest 回退发现 {len(found)} 个产品入口")
+    return [(slug, pid) for pid, slug in found.items()]
+
+
+def _fetch_one_product(pair: tuple[str, str], observed_at: str) -> tuple[dict[str, Any] | None, list[dict[str, Any]], str | None, str | None]:
     slug, pid = pair
     url = CONFIGURATOR_API.format(product_id=pid)
     last_err = None
@@ -417,10 +586,32 @@ def _fetch_one_product(pair: tuple[str, str], observed_at: str) -> tuple[dict[st
                 continue
             payload = resp.json()
             meta, items = parse_configurator_product(payload, slug=slug, product_id=pid, observed_at=observed_at)
-            return meta, items, None
+            if meta is None and not items:
+                # Parent title cleanly confirmed non-refurbished — do not trigger fallback unnecessarily
+                parent_title = _clean_text(payload.get("title") or payload.get("productConfigurationDrawerTitle") or "")
+                skus = payload.get("skus") or []
+                if parent_title and skus:
+                    return None, [], None, None
+                last_err = "empty_configurator"
+                continue
+            return meta, items, None, None
         except Exception as err:
             last_err = type(err).__name__
-    return None, [], last_err
+
+    # Automatic fallback to Microsoft DisplayCatalog v7 API
+    dc_url = DISPLAYCATALOG_API.format(product_id=pid)
+    try:
+        with requests.Session(impersonate="chrome", trust_env=False) as session:
+            resp = session.get(dc_url, timeout=20, headers={"Accept": "application/json", "Cache-Control": "no-cache"})
+        if resp.status_code == 200:
+            meta, items = parse_displaycatalog_product(resp.json(), slug=slug, product_id=pid, observed_at=observed_at)
+            if meta and items:
+                return meta, items, None, "displaycatalog"
+            return None, [], None, None
+        last_err = f"{last_err}; displaycatalog HTTP {resp.status_code}"
+    except Exception as err:
+        last_err = f"{last_err}; displaycatalog {type(err).__name__}"
+    return None, [], last_err, None
 
 
 def collect_all(
@@ -434,6 +625,7 @@ def collect_all(
     emit("Microsoft Surface 官翻巡检开始：遍历美区个人版 / 总集合 / 商用版全部官翻入口并展开全部配置")
     discovered: dict[str, str] = {}
     collection_errors: list[str] = []
+    fallback_events: list[str] = []
 
     with requests.Session(impersonate="chrome", trust_env=False) as session:
         for col in COLLECTIONS:
@@ -442,11 +634,16 @@ def collect_all(
                 discovered.setdefault(pid, slug)
             if err and not links:
                 collection_errors.append(f"{col['key']}:{err}")
+        if not discovered:
+            for slug, pid in _discover_via_autosuggest(session, emit=emit):
+                discovered.setdefault(pid, slug)
+            if discovered:
+                fallback_events.append("discovery:autosuggest")
 
     if not discovered:
         prev_items = copy.deepcopy((existing or {}).get("items") or [])
         prev_lines = copy.deepcopy((existing or {}).get("productLines") or [])
-        emit("Microsoft Surface 官翻集合页拉取失败，暂保留上次数据")
+        emit("Microsoft Surface 官翻集合页拉取失败（含回退入口），暂保留上次数据")
         return {
             "product": "surface_refurbished",
             "title": "Surface 官翻",
@@ -473,7 +670,10 @@ def collect_all(
     with ThreadPoolExecutor(max_workers=max(1, min(6, workers))) as pool:
         futs = [(pid, pool.submit(_fetch_one_product, pair, observed)) for pair in pairs for pid in (pair[1],)]
         for pid, fut in futs:
-            meta, items, err = fut.result()
+            meta, items, err, fb = fut.result()
+            if fb:
+                fallback_events.append(f"{pid}:{fb}")
+                emit(f"Surface 官翻 {pid}：configurator 异常，已自动回退至 {fb}")
             if err:
                 errors.append(f"{pid}:{err}")
                 continue
@@ -485,17 +685,22 @@ def collect_all(
     if errors and existing and isinstance(existing.get("items"), list):
         failed_pids = {e.split(":", 1)[0] for e in errors if ":" in e}
         loaded_pids = {it["productId"] for it in all_items}
+        preserved = 0
         for prev_it in existing["items"]:
             pid = prev_it.get("productId")
             if pid in failed_pids and pid not in loaded_pids:
                 all_items.append(copy.deepcopy(prev_it))
+                preserved += 1
+        if preserved:
+            fallback_events.append(f"preserved:{preserved}")
+            emit(f"Surface 官翻：部分产品异常，已回退保留上次 {preserved} 个配置")
 
     product_lines.sort(key=lambda ln: (ln["series"], ln["channel"], ln["title"]))
     in_stock = sum(1 for it in all_items if it.get("inStock"))
     out_of_stock = len(all_items) - in_stock
     emit(f"Microsoft Surface 官翻完成：{len(product_lines)} 个产品线 / {len(all_items)} 个配置（有货 {in_stock}，缺货 {out_of_stock}）")
 
-    return {
+    result: dict[str, Any] = {
         "product": "surface_refurbished",
         "title": "Surface 官翻",
         "webOnly": True,
@@ -512,3 +717,6 @@ def collect_all(
             "errorCount": len(errors),
         },
     }
+    if fallback_events:
+        result["fallbackUsed"] = fallback_events
+    return result

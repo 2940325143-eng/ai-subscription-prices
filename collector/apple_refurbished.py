@@ -357,50 +357,57 @@ def _fetch_one_region(
     observed = now_iso()
     last_err = None
 
-    for attempt in range(1, 3):
-        try:
-            with requests.Session(impersonate="chrome", trust_env=False) as session:
-                resp = session.get(
-                    url,
-                    timeout=timeout,
-                    allow_redirects=True,
-                    headers={"Cache-Control": "no-cache"},
+    candidate_urls: list[tuple[str, str]] = [("primary", url)]
+    fallback_url = region.get("fallbackUrl")
+    if fallback_url and fallback_url != url:
+        candidate_urls.append(("fallback_mac", fallback_url))
+
+    for kind, target_url in candidate_urls:
+        for _ in range(1, 3):
+            try:
+                with requests.Session(impersonate="chrome", trust_env=False) as session:
+                    resp = session.get(
+                        target_url,
+                        timeout=timeout,
+                        allow_redirects=True,
+                        headers={"Cache-Control": "no-cache"},
+                    )
+                if resp.status_code != 200:
+                    last_err = f"{kind} HTTP {resp.status_code}"
+                    continue
+                final_url = resp.url or target_url
+                has_bootstrap = extract_refurb_bootstrap(resp.text) is not None
+                if not has_bootstrap:
+                    last_err = f"{kind} missing_bootstrap"
+                    break
+                items = parse_refurb_tiles(
+                    resp.text,
+                    category=category,
+                    region=region,
+                    source_url=final_url,
+                    observed_at=observed,
                 )
-            if resp.status_code != 200:
-                last_err = f"HTTP {resp.status_code}"
-                continue
-            final_url = resp.url or url
-            items = parse_refurb_tiles(
-                resp.text,
-                category=category,
-                region=region,
-                source_url=final_url,
-                observed_at=observed,
-            )
-            has_bootstrap = extract_refurb_bootstrap(resp.text) is not None
-            # An HTTP 200 Apple refurbished page without bootstrap means either empty stock
-            # or an unexpected interstitial — double-check if page mentions "no results" or Mac/iPhone nav.
-            if not has_bootstrap and not re.search(r"refurbished", resp.text, re.I):
-                last_err = "unexpected_page_body"
-                continue
-            status = "in_stock" if items else "out_of_stock"
-            region_meta = {
-                "code": code,
-                "name": region["name"],
-                "nameEn": region["nameEn"],
-                "flag": region["flag"],
-                "currency": region["currency"],
-                "status": status,
-                "count": len(items),
-                "sourceUrl": url,
-                "finalUrl": final_url,
-                "observedAt": observed,
-            }
-            label = "Mac mini" if category == "mac_mini" else "iPhone"
-            emit(f"苹果官翻 {code} {label}：{len(items)} 款 ({'有货' if items else '暂时缺货'})")
-            return region_meta, items
-        except Exception as err:
-            last_err = type(err).__name__
+                status = "in_stock" if items else "out_of_stock"
+                region_meta: dict[str, Any] = {
+                    "code": code,
+                    "name": region["name"],
+                    "nameEn": region["nameEn"],
+                    "flag": region["flag"],
+                    "currency": region["currency"],
+                    "status": status,
+                    "count": len(items),
+                    "sourceUrl": target_url,
+                    "finalUrl": final_url,
+                    "observedAt": observed,
+                }
+                if kind != "primary":
+                    region_meta["fallbackUsed"] = kind
+                    emit(f"苹果官翻 {code} 主页异常，已自动回退扫描 {target_url}")
+                label = "Mac mini" if category == "mac_mini" else "iPhone"
+                emit(f"苹果官翻 {code} {label}：{len(items)} 款 ({'有货' if items else '暂时缺货'})")
+                return region_meta, items
+            except Exception as err:
+                last_err = f"{kind} {type(err).__name__}"
 
     # Preserve previous valid snapshot items if fetch failed transiently
     preserved = copy.deepcopy(previous_items or [])

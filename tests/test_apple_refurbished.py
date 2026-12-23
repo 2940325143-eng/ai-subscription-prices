@@ -125,6 +125,59 @@ class AppleRefurbishedTests(unittest.TestCase):
         self.assertEqual(it["currency"], "JPY")
         self.assertEqual(it["productUrl"], "https://www.apple.com/jp/shop/product/fu6p3j/a/iphone-15-pro-max")
 
+    def test_fetch_one_region_uses_fallback_mac_url_on_missing_bootstrap(self):
+        from unittest.mock import patch
+
+        payload = {
+            "tiles": [
+                {
+                    "partNumber": "FCYT4LL/A",
+                    "title": "Refurbished Mac mini Apple M4 Chip with 10-Core CPU and 10-Core GPU",
+                    "productDetailsUrl": "/shop/product/fcyt4ll/a/mac-mini",
+                    "filters": {
+                        "dimensions": {
+                            "refurbClearModel": "macmini",
+                            "tsMemorySize": "16gb",
+                            "dimensionCapacity": "256gb",
+                        }
+                    },
+                    "price": {
+                        "priceCurrency": "USD",
+                        "currentPrice": {"amount": "$499.00", "raw_amount": "499.00"},
+                    },
+                }
+            ]
+        }
+
+        class FakeResp:
+            def __init__(self, status_code, text, url):
+                self.status_code = status_code
+                self.text = text
+                self.url = url
+
+        class FakeSession:
+            def __init__(self, **_kwargs):
+                pass
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_args):
+                pass
+
+            def get(self, url, **_kwargs):
+                if url.endswith("/mac/mac-mini"):
+                    return FakeResp(200, "<html>layout changed</html>", url)
+                return FakeResp(200, f"<script>window.REFURB_GRID_BOOTSTRAP = {json.dumps(payload)};</script>", url)
+
+        us_reg = next(r for r in apple_refurbished.MAC_MINI_REGIONS if r["code"] == "US")
+        with patch.object(apple_refurbished.requests, "Session", FakeSession):
+            meta, items = apple_refurbished._fetch_one_region("mac_mini", us_reg)
+        self.assertEqual(meta["status"], "in_stock")
+        self.assertEqual(meta["fallbackUsed"], "fallback_mac")
+        self.assertEqual(len(items), 1)
+        self.assertEqual(items[0]["partNumber"], "FCYT4LL/A")
+
 
 if __name__ == "__main__":
     unittest.main()

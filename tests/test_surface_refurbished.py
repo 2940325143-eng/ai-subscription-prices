@@ -112,6 +112,52 @@ class SurfaceRefurbishedTests(unittest.TestCase):
         self.assertEqual(items[1]["display"], "OLED")
         self.assertEqual(items[1]["color"], "亮铂黑")
 
+    def test_parse_displaycatalog_fallback_extracts_skus_and_rejects_new(self):
+        dc_payload = {
+            "Products": [
+                {
+                    "LocalizedProperties": [{"ProductTitle": "Surface Go 4 for Business (Certified Refurbished)"}],
+                    "DisplaySkuAvailabilities": [
+                        {
+                            "Sku": {
+                                "SkuId": "0001",
+                                "LocalizedProperties": [
+                                    {
+                                        "SkuTitle": "Surface Go 4 for Business - Intel Processor N200, 8GB LPDDR5 RAM, 128GB UFS (Certified Refurbished)"
+                                    }
+                                ],
+                                "Properties": {"InventoryControlSkuId": "XQF-00001"},
+                            },
+                            "Availabilities": [
+                                {
+                                    "Actions": ["Browse", "Details", "Purchase"],
+                                    "Properties": {},
+                                    "OrderManagementData": {
+                                        "Price": {"CurrencyCode": "USD", "ListPrice": 579.0, "MSRP": 679.0}
+                                    },
+                                }
+                            ],
+                        }
+                    ],
+                }
+            ]
+        }
+        meta, items = surface_refurbished.parse_displaycatalog_product(
+            dc_payload,
+            slug="surface-go-4-for-business-certified-refurbished",
+            product_id="8nxsk4g3hltq",
+            observed_at="2026-12-23T02:25:00+00:00",
+        )
+        self.assertEqual(meta["fallbackSource"], "displaycatalog")
+        self.assertEqual(len(items), 1)
+        self.assertEqual(items[0]["chip"], "Intel Processor N200")
+        self.assertEqual(items[0]["memory"], "8 GB")
+        self.assertEqual(items[0]["storage"], "128 GB")
+        self.assertEqual(items[0]["amount"], 579.0)
+        self.assertEqual(items[0]["msrp"], 679.0)
+        self.assertTrue(items[0]["inStock"])
+        self.assertEqual(items[0]["fallbackSource"], "displaycatalog")
+
 
 if __name__ == "__main__":
     unittest.main()
