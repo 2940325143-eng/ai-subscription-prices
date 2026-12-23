@@ -468,13 +468,15 @@ export async function handleApiRequest(request, env = {}, deps = {}) {
         'apple_services',
         'apple_gift_cards',
         'apple_refurbished',
+        'surface_refurbished',
+        'pixel_refurbished',
       ].includes(product)
     ) {
       return jsonResponse(
         {
           ok: false,
           error:
-            'product 参数必须是 all、chatgpt、google_ultra、claude、disney_plus、netflix、hbo_max、x_subscription、icloud_plus、apple_music、apple_one、apple_services、apple_gift_cards 或 apple_refurbished',
+            'product 参数必须是 all、chatgpt、google_ultra、claude、disney_plus、netflix、hbo_max、x_subscription、icloud_plus、apple_music、apple_one、apple_services、apple_gift_cards、apple_refurbished、surface_refurbished 或 pixel_refurbished',
         },
         400,
       );

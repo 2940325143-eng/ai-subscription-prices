@@ -13,6 +13,8 @@ import {
   filterAppleComboEntries,
   filterAppleGiftCards,
   filterAppleRefurbished,
+  filterPixelRefurbished,
+  filterSurfaceRefurbished,
   flattenDisneyPlansAscending,
   formatConverted,
   formatDisneyMoney,
@@ -22,6 +24,8 @@ import {
   formatProductFreshness,
   formatTime,
   getAppleRefurbishedSpecOptions,
+  getPixelRefurbishedSpecOptions,
+  getSurfaceRefurbishedSpecOptions,
   minimumPricesForProduct,
   normalizeDisplayCurrency,
   productFromHash,
@@ -232,7 +236,9 @@ test('formatProductFreshness uses webUpdatedAt and appleUpdatedAt instead of sna
   assert.equal(freshness.fx.text, '2026-11-20');
 });
 
-test('productFromHash resolves all 13 products and Claude / Apple service / Gift Card / Refurbished filters', () => {
+test('productFromHash resolves all 15 products and Claude / Apple service / Gift Card / Refurbished filters', () => {
+  assert.equal(productFromHash('#surface-refurbished'), 'surface_refurbished');
+  assert.equal(productFromHash('#pixel-refurbished'), 'pixel_refurbished');
   assert.equal(productFromHash('#apple-refurbished'), 'apple_refurbished');
   assert.equal(productFromHash('#mac-mini'), 'apple_refurbished');
   assert.equal(productFromHash('#apple-gift-cards'), 'apple_gift_cards');
@@ -591,4 +597,36 @@ test('apple_refurbished sorts ascending by converted price and formats one-time 
   assert.equal(fIpStorage.iphoneJp.length, 1);
   const fIpMiss = filterAppleRefurbished(prod, 'iphone_jp', '', fx, 'CNY', { iphoneStorage: '1 TB' });
   assert.equal(fIpMiss.iphoneJp.length, 0);
+});
+
+test('surface_refurbished and pixel_refurbished filter and sort ascending cleanly', () => {
+  const fx = { rates: { EUR: { rate: 1 }, CNY: { rate: 8 }, USD: { rate: 1 }, JPY: { rate: 160 } } };
+  const surfaceProd = {
+    items: [
+      { id: 'US:1', series: 'Surface Pro', channel: 'consumer', modelLabel: 'Surface Pro 13" (11 代)', memory: '16 GB', storage: '256 GB', inStock: true, amount: 855, currency: 'USD' },
+      { id: 'US:2', series: 'Surface Go', channel: 'business', modelLabel: 'Surface Go 4 商用版', memory: '8 GB', storage: '128 GB', inStock: false, amount: 499, currency: 'USD' },
+    ],
+  };
+  const sOpts = getSurfaceRefurbishedSpecOptions(surfaceProd, 'all');
+  assert.deepEqual(sOpts.memories, ['8 GB', '16 GB']);
+  assert.deepEqual(sOpts.storages, ['128 GB', '256 GB']);
+  const sAll = filterSurfaceRefurbished(surfaceProd, 'all', fx, 'CNY');
+  assert.deepEqual(sAll.items.map((x) => x.item.id), ['US:2', 'US:1']);
+  const sStock = filterSurfaceRefurbished(surfaceProd, 'in_stock', fx, 'CNY');
+  assert.deepEqual(sStock.items.map((x) => x.item.id), ['US:1']);
+  const sSeries = filterSurfaceRefurbished(surfaceProd, 'Surface Go', fx, 'CNY');
+  assert.deepEqual(sSeries.items.map((x) => x.item.id), ['US:2']);
+
+  const pixelProd = {
+    items: [
+      { id: 'US:1', countryCode: 'US', modelLabel: 'Pixel 8a', storage: '128 GB', inStock: true, amount: 339, currency: 'USD' },
+      { id: 'JP:1', countryCode: 'JP', modelLabel: 'Pixel 9a', storage: '128 GB', inStock: false, amount: 48000, currency: 'JPY' },
+    ],
+  };
+  const pOpts = getPixelRefurbishedSpecOptions(pixelProd, 'all');
+  assert.deepEqual(pOpts.models, ['Pixel 8a', 'Pixel 9a']);
+  const pAll = filterPixelRefurbished(pixelProd, 'all', fx, 'CNY');
+  assert.deepEqual(pAll.items.map((x) => x.item.countryCode), ['JP', 'US']);
+  const pInStock = filterPixelRefurbished(pixelProd, 'in_stock', fx, 'CNY');
+  assert.deepEqual(pInStock.items.map((x) => x.item.countryCode), ['US']);
 });

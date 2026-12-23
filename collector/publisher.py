@@ -563,6 +563,78 @@ def _finalize_apple_refurbished(ref_prod: dict[str, Any], fx: dict[str, Any]) ->
     }
 
 
+def _finalize_surface_refurbished(prod: dict[str, Any], fx: dict[str, Any]) -> dict[str, Any]:
+    rates = (fx or {}).get("rates") or {}
+
+    def valid_item(item: Any) -> bool:
+        return (
+            isinstance(item, dict)
+            and type(item.get("amount")) in (int, float)
+            and math.isfinite(item["amount"])
+            and item["amount"] > 0
+            and re.fullmatch(r"[A-Z]{3}", str(item.get("currency") or "")) is not None
+        )
+
+    def sort_key(item: dict[str, Any]) -> tuple[float, float, str, str]:
+        amt = float(item["amount"])
+        cur = str(item["currency"]).upper()
+        rate_val = (rates.get(cur) or {}).get("rate")
+        eur = (amt / float(rate_val)) if (isinstance(rate_val, (int, float)) and rate_val > 0) else float("inf")
+        return (eur, amt, str(item.get("modelLabel") or ""), str(item.get("partNumber") or item.get("skuId") or ""))
+
+    items = [it for it in (prod.get("items") or []) if valid_item(it)]
+    items.sort(key=sort_key)
+    prod["items"] = items
+    lines = [ln for ln in (prod.get("productLines") or []) if isinstance(ln, dict) and ln.get("productId")]
+    prod["productLines"] = lines
+    in_stock = sum(1 for it in items if it.get("inStock"))
+    prev_err = int((prod.get("summary") or {}).get("errorCount") or 0)
+    return {
+        "productLineCount": len(lines),
+        "totalItems": len(items),
+        "inStockCount": in_stock,
+        "outOfStockCount": len(items) - in_stock,
+        "errorCount": prev_err,
+    }
+
+
+def _finalize_pixel_refurbished(prod: dict[str, Any], fx: dict[str, Any]) -> dict[str, Any]:
+    rates = (fx or {}).get("rates") or {}
+
+    def valid_item(item: Any) -> bool:
+        return (
+            isinstance(item, dict)
+            and type(item.get("amount")) in (int, float)
+            and math.isfinite(item["amount"])
+            and item["amount"] > 0
+            and re.fullmatch(r"[A-Z]{3}", str(item.get("currency") or "")) is not None
+        )
+
+    def sort_key(item: dict[str, Any]) -> tuple[float, float, str, str]:
+        amt = float(item["amount"])
+        cur = str(item["currency"]).upper()
+        rate_val = (rates.get(cur) or {}).get("rate")
+        eur = (amt / float(rate_val)) if (isinstance(rate_val, (int, float)) and rate_val > 0) else float("inf")
+        return (eur, amt, str(item.get("countryCode") or ""), str(item.get("skuCode") or ""))
+
+    items = [it for it in (prod.get("items") or []) if valid_item(it)]
+    items.sort(key=sort_key)
+    prod["items"] = items
+    regions = [r for r in (prod.get("regions") or []) if isinstance(r, dict) and r.get("code")]
+    prod["regions"] = regions
+    in_stock = sum(1 for it in items if it.get("inStock"))
+    error_regions = sum(1 for r in regions if r.get("status") == "error")
+    return {
+        "regionCount": len(regions),
+        "totalItems": len(items),
+        "inStockCount": in_stock,
+        "outOfStockCount": len(items) - in_stock,
+        "usCount": sum(1 for it in items if it.get("countryCode") == "US"),
+        "jpCount": sum(1 for it in items if it.get("countryCode") == "JP"),
+        "errorRegions": error_regions,
+    }
+
+
 def _finalize_claude(
     claude_prod: dict[str, Any],
     overrides: dict[str, Any],
@@ -816,6 +888,22 @@ def build_published_snapshot(
         ref_prod["updatedAt"] = now_at
         products_payload["apple_refurbished"] = ref_prod
 
+    if isinstance(raw_products.get("surface_refurbished"), dict):
+        sr_prod = copy.deepcopy(raw_products["surface_refurbished"])
+        sr_prod["summary"] = _finalize_surface_refurbished(sr_prod, fx)
+        sr_prod["webOnly"] = True
+        sr_prod["applePlans"] = []
+        sr_prod["updatedAt"] = now_at
+        products_payload["surface_refurbished"] = sr_prod
+
+    if isinstance(raw_products.get("pixel_refurbished"), dict):
+        px_prod = copy.deepcopy(raw_products["pixel_refurbished"])
+        px_prod["summary"] = _finalize_pixel_refurbished(px_prod, fx)
+        px_prod["webOnly"] = True
+        px_prod["applePlans"] = []
+        px_prod["updatedAt"] = now_at
+        products_payload["pixel_refurbished"] = px_prod
+
     for apple_web_key, apple_web_plans in APPLE_WEB_PRODUCT_PLANS.items():
         if isinstance(raw_products.get(apple_web_key), dict):
             ap_prod = copy.deepcopy(raw_products[apple_web_key])
@@ -840,7 +928,7 @@ def build_published_snapshot(
     return {
         "schemaVersion": 2,
         "updatedAt": now_at,
-        "patrolSchedule": "每天北京时间 05:05 自动直连巡检 Apple（含 Claude / iCloud+ / Apple Music / Apple One / 官网直售礼品卡 / 官翻 Mac mini & 日区 iPhone）、Disney+、Netflix、HBO Max 与 X Subscription（零住宅代理流量）",
+        "patrolSchedule": "每天北京时间 05:05 自动直连巡检 Apple（含 Claude / iCloud+ / Apple Music / Apple One / 官网直售礼品卡 / 官翻 Mac mini & 日区 iPhone）、Surface 官翻、Pixel 官翻、Disney+、Netflix、HBO Max 与 X Subscription（零住宅代理流量）",
         "fx": fx_clean,
         "products": products_payload,
     }

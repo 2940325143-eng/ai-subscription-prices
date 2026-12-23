@@ -263,6 +263,13 @@ table.refurb-table .refurb-cat-badge {
 }
 table.refurb-table .refurb-cat-badge.mini { background: #e6f4fe; color: #0369a1; }
 table.refurb-table .refurb-cat-badge.iphone { background: #f3e8ff; color: #6d28d9; }
+table.refurb-table .refurb-cat-badge.in-stock { background: #ecfaf4; color: #197455; border: 1px solid #bbe7d5; }
+table.refurb-table .refurb-cat-badge.out-of-stock { background: #f2f4f7; color: #667085; border: 1px solid #e4e7ec; }
+table.refurb-table .refurb-cat-badge.biz { background: #fff7ed; color: #b45309; border: 1px solid #fed7aa; }
+table.refurb-table .refurb-cat-badge.consumer { background: #eef4ff; color: #1d4ed8; border: 1px solid #c7d7fe; }
+table.refurb-table tr.refurb-oos-row { opacity: .72; }
+table.refurb-table .refurb-msrp { font-size: 10px; color: #8c98ab; text-decoration: line-through; margin-top: 2px; font-weight: 400; }
+table.refurb-table .refurb-stock-inline { display: none; margin-left: 4px; vertical-align: middle; }
 table.refurb-table td.refurb-model-cell { padding: 8px 8px; min-width: 155px; }
 table.refurb-table .refurb-model-btn {
   border: 0; background: none; padding: 0; text-align: left; cursor: pointer; color: inherit; width: 100%;
@@ -635,6 +642,7 @@ summary { cursor: pointer; font-size: 11px; font-weight: 600; color: #68768c; li
   table.refurb-table th.refurb-conv-head,
   table.refurb-table td.refurb-num-cell.sorted { width: 39%; min-width: 0; padding: 8px 8px 8px 4px; vertical-align: top; white-space: normal; }
   table.refurb-table .refurb-mobile-region { display: inline; color: #54657e; font-size: 11px; font-weight: 600; }
+  table.refurb-table .refurb-stock-inline { display: inline-block; }
   table.refurb-table .refurb-model-title { font-size: 12px; line-height: 1.3; overflow-wrap: anywhere; }
   table.refurb-table .refurb-part { display: block; font-size: 9.5px; margin-top: 1px; }
   table.refurb-table .refurb-specs { gap: 3px; margin-top: 4px; }

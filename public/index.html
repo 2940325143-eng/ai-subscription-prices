@@ -4,8 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light">
-  <meta name="description" content="ChatGPT（8 档，含 App Store Plus 年付）、Google AI Ultra（2 档）、Claude（App Store 4 档）、Disney+、Netflix、HBO Max、The X Subscription、iCloud+（5 档）、Apple Music 家庭、Apple One、直售礼品卡与苹果官翻（Mac mini 6 地 + 日区 iPhone）价格对比，支持人民币 / 港币 / 欧元实时央行汇率自由切换。">
-  <title>全球订阅价格 · ChatGPT · Google · Claude · Disney+ · Netflix · HBO Max · X · Apple</title>
+  <meta name="description" content="ChatGPT（8 档，含 App Store Plus 年付）、Google AI Ultra（2 档）、Claude（App Store 4 档）、Disney+、Netflix、HBO Max、The X Subscription、iCloud+（5 档）、Apple Music 家庭、Apple One、直售礼品卡、苹果官翻、Microsoft Surface 官翻与 Google Pixel 官翻价格对比，支持人民币 / 港币 / 欧元实时央行汇率自由切换。">
+  <title>全球订阅与官翻价格 · ChatGPT · Google · Claude · Apple · Surface · Pixel</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ctext y='52' font-size='52'%3E%E2%9C%A6%3C/text%3E%3C/svg%3E">
   <link rel="stylesheet" href="/style.css">
   <script type="module" src="/app.js"></script>
@@ -90,6 +90,12 @@
         <button id="tabAppleRefurbished" class="product-tab" type="button" data-product="apple_refurbished" aria-pressed="false">
           苹果官翻 <span class="tab-badge tab-badge-sky">Mac mini · iPhone</span>
         </button>
+        <button id="tabSurfaceRefurbished" class="product-tab" type="button" data-product="surface_refurbished" aria-pressed="false">
+          Surface 官翻 <span class="tab-badge tab-badge-indigo">美区全系</span>
+        </button>
+        <button id="tabPixelRefurbished" class="product-tab" type="button" data-product="pixel_refurbished" aria-pressed="false">
+          Pixel 官翻 <span class="tab-badge tab-badge-teal">美 · 日</span>
+        </button>
       </nav>
 
       <div class="coverage-strip" aria-label="数据覆盖统计">
@@ -140,6 +146,10 @@
               <label class="refurb-select-field">
                 <span id="refurbSecondaryLabel">内存</span>
                 <select id="refurbMemorySelect" aria-label="筛选内存或容量"></select>
+              </label>
+              <label id="refurbTertiaryField" class="refurb-select-field" hidden>
+                <span id="refurbTertiaryLabel">硬盘</span>
+                <select id="refurbStorageSelect" aria-label="筛选硬盘容量"></select>
               </label>
             </div>
           </div>
@@ -193,7 +203,7 @@
         <p id="fxState">正在读取意大利央行官方汇率</p>
       </div>
       <div class="footer-right">
-        <span id="patrolScheduleFooter">每日北京时间 05:05 自动直连巡检 Apple（含 Claude / iCloud+ / Apple Music / Apple One / 官网直售礼品卡）、Disney+、Netflix、HBO Max 与 X Subscription（零代理消耗）</span>
+        <span id="patrolScheduleFooter">每日北京时间 05:05 自动直连巡检 Apple（含官翻 Mac mini &amp; 日区 iPhone）、Surface 官翻、Pixel 官翻、Claude、Disney+、Netflix、HBO Max 与 X Subscription（零代理消耗）</span>
         <span>纯只读比价页面 · 代理凭据仅存 GitHub Actions Encrypted Secrets</span>
       </div>
     </footer>

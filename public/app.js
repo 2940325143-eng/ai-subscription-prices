@@ -1,4 +1,4 @@
-/* Unified global cloud subscription price explorer (13 products / views) */
+/* Unified global cloud subscription & refurbished hardware explorer (15 products / views) */
 
 export const PRODUCT_CONFIG = Object.freeze({
   chatgpt: Object.freeze({
@@ -262,6 +262,46 @@ export const PRODUCT_CONFIG = Object.freeze({
       { key: 'US', label: '🇺🇸 美国' },
     ]),
   }),
+  surface_refurbished: Object.freeze({
+    key: 'surface_refurbished',
+    mode: 'surface_refurbished',
+    webOnly: true,
+    disableSuspectGuard: true,
+    title: 'Microsoft Surface 官翻',
+    eyebrow: 'OFFICIAL MICROSOFT STORE US · CERTIFIED REFURBISHED · CONSUMER + BUSINESS',
+    description: '零住宅代理遍历美国微软官网个人版、总集合与商用版全部 3 个官方翻新集合，并调用微软官方配置器接口展开全部型号与配置（处理器 / 屏幕 / 内存 / 硬盘 / 颜色 / 网络 / 实时库存），按当前所选币种升序排列。',
+    note: '仅美区微软官网直售面向个人消费者的 Certified Refurbished Surface（日/韩/新/台/港同名集合为空，仅作售后换机；澳门 404）。本页同时收录个人版与商用版（含 Surface Go 4、Laptop Go 2、Laptop 5/6 等仅在商用线出现的官翻机型），标价不含州消费税。',
+    footnote: '旧款型号（如 Surface Pro 7+/8/X/10、Surface Go 2/3、Surface Laptop 4、Surface Laptop Studio 2 等）当前在微软美区官方翻新商城未在售；若微软日后重新上架，每日北京时间 05:05 的自动巡检会自动抓取并展开全部配置。点击任意配置可查看微软官方 MPN、原价 MSRP 与直达链接。',
+    plans: Object.freeze([]),
+    filters: Object.freeze([
+      { key: 'all', label: '全部全系' },
+      { key: 'in_stock', label: '仅看有货' },
+      { key: 'Surface Pro', label: 'Surface Pro' },
+      { key: 'Surface Laptop', label: 'Surface Laptop' },
+      { key: 'Surface Go', label: 'Surface Go' },
+      { key: 'Surface Laptop Go', label: 'Laptop Go' },
+      { key: 'consumer', label: '个人版' },
+      { key: 'business', label: '商用版' },
+    ]),
+  }),
+  pixel_refurbished: Object.freeze({
+    key: 'pixel_refurbished',
+    mode: 'pixel_refurbished',
+    webOnly: true,
+    disableSuspectGuard: true,
+    title: 'Google Pixel 官翻',
+    eyebrow: 'OFFICIAL GOOGLE STORE · US & JP CERTIFIED REFURBISHED · ZERO PROXY',
+    description: '零住宅代理每日 05:05 自动直连美国与日本 Google 商店官方认证翻新专区，实时解析全部上架机型的容量、配色、制式与有货/缺货状态，按当前所选币种（人民币 / 港币 / 欧元）升序排列。',
+    note: '全球仅美国与日本 Google 商店开放官方 Certified Refurbished Pixel 直售（新加坡/台湾仅售新机，韩国/香港/澳门无官方商店）。美区标价不含州消费税，日区标价含消费税；均含 Google 1 年官方限定保修。',
+    footnote: 'Google 商店会同时展示暂缺货（Out of stock / 在庫なし）的官翻 SKU 及官方定价，本表保留全部 SKU 并标注「有货 / 缺货」方便盯补货，点击「仅看有货」可过滤缺货项。每日北京时间 05:05 自动复查。',
+    plans: Object.freeze([]),
+    filters: Object.freeze([
+      { key: 'all', label: '全部（美 + 日）' },
+      { key: 'in_stock', label: '仅看有货' },
+      { key: 'US', label: '🇺🇸 美国' },
+      { key: 'JP', label: '🇯🇵 日本' },
+    ]),
+  }),
 });
 
 export const DISPLAY_CURRENCIES = Object.freeze({
@@ -292,8 +332,14 @@ export const state = {
   search: '',
   refurbChip: '',
   refurbMemory: '',
+  refurbStorage: '',
   refurbIphoneModel: '',
   refurbIphoneStorage: '',
+  surfaceModel: '',
+  surfaceMemory: '',
+  surfaceStorage: '',
+  pixelModel: '',
+  pixelStorage: '',
   comboPage: 1,
   comboPageSize: 100,
   verifiedOnly: false,
@@ -320,6 +366,8 @@ export function safeSourceUrl(value) {
 
 export function productFromHash(hash = typeof location !== 'undefined' ? location.hash : '') {
   const h = String(hash || '').toLowerCase();
+  if (h.includes('surface')) return 'surface_refurbished';
+  if (h.includes('pixel')) return 'pixel_refurbished';
   if (h.includes('refurb') || h.includes('mac-mini') || h.includes('macmini')) return 'apple_refurbished';
   if (h.includes('gift-card') || h.includes('gift_card') || h.includes('giftcard')) return 'apple_gift_cards';
   if (h.includes('apple-combo') || h.includes('apple_combo') || h.includes('combo')) return 'apple_combo';
@@ -349,6 +397,111 @@ export function isGiftCardsProduct(productKey) {
 
 export function isRefurbishedProduct(productKey) {
   return PRODUCT_CONFIG[productKey]?.mode === 'apple_refurbished';
+}
+
+export function isSurfaceRefurbishedProduct(productKey) {
+  return PRODUCT_CONFIG[productKey]?.mode === 'surface_refurbished';
+}
+
+export function isPixelRefurbishedProduct(productKey) {
+  return PRODUCT_CONFIG[productKey]?.mode === 'pixel_refurbished';
+}
+
+export function isAnyRefurbishedProduct(productKey) {
+  return isRefurbishedProduct(productKey) || isSurfaceRefurbishedProduct(productKey) || isPixelRefurbishedProduct(productKey);
+}
+
+export function getSurfaceRefurbishedSpecOptions(prod, filterKey = 'all') {
+  const models = new Set();
+  const memories = new Set();
+  const storages = new Set();
+  for (const item of prod?.items || []) {
+    if (filterKey === 'in_stock' && !item.inStock) continue;
+    if ((filterKey === 'consumer' || filterKey === 'business') && item.channel !== filterKey) continue;
+    if (filterKey.startsWith('Surface') && item.series !== filterKey) continue;
+    if (item.modelLabel) models.add(item.modelLabel);
+    if (item.memory) memories.add(item.memory);
+    if (item.storage) storages.add(item.storage);
+  }
+  return {
+    models: [...models].sort((a, b) => a.localeCompare(b)),
+    memories: [...memories].sort((a, b) => parseSpecSizeGb(a) - parseSpecSizeGb(b)),
+    storages: [...storages].sort((a, b) => parseSpecSizeGb(a) - parseSpecSizeGb(b)),
+  };
+}
+
+export function filterSurfaceRefurbished(
+  prod,
+  filterKey = 'all',
+  fx = state.fx,
+  targetCurrency = state.displayCurrency,
+  specFilter = {},
+) {
+  const modelFilter = String(specFilter?.model || '').trim();
+  const memFilter = String(specFilter?.memory || '').trim();
+  const storageFilter = String(specFilter?.storage || '').trim();
+  const items = (prod?.items || []).filter((it) => {
+    if (filterKey === 'in_stock' && !it.inStock) return false;
+    if ((filterKey === 'consumer' || filterKey === 'business') && it.channel !== filterKey) return false;
+    if (filterKey.startsWith('Surface') && it.series !== filterKey) return false;
+    if (modelFilter && it.modelLabel !== modelFilter) return false;
+    if (memFilter && it.memory !== memFilter) return false;
+    if (storageFilter && it.storage !== storageFilter) return false;
+    return true;
+  });
+  return {
+    items: sortRefurbishedItemsAscending(items, fx, targetCurrency),
+    hasSpecFilter: Boolean(modelFilter || memFilter || storageFilter),
+  };
+}
+
+export function getPixelRefurbishedSpecOptions(prod, filterKey = 'all') {
+  const models = new Set();
+  const storages = new Set();
+  for (const item of prod?.items || []) {
+    if (filterKey === 'in_stock' && !item.inStock) continue;
+    if ((filterKey === 'US' || filterKey === 'JP') && item.countryCode !== filterKey) continue;
+    if (item.modelLabel) models.add(item.modelLabel);
+    if (item.storage) storages.add(item.storage);
+  }
+  const pixelRank = (label) => {
+    const m = /Pixel\s+(\d+)(a)?(?:\s+(Pro\s+XL|Pro\s+Fold|Pro|XL|Fold))?/i.exec(String(label || ''));
+    if (!m) return [999, 999, String(label)];
+    const suf = m[2] ? 0 : (m[3] || '').toLowerCase() === 'pro' ? 2 : (m[3] || '').toLowerCase() === 'pro xl' ? 3 : 1;
+    return [Number(m[1]), suf, String(label)];
+  };
+  return {
+    models: [...models].sort((a, b) => {
+      const ra = pixelRank(a);
+      const rb = pixelRank(b);
+      if (ra[0] !== rb[0]) return ra[0] - rb[0];
+      if (ra[1] !== rb[1]) return ra[1] - rb[1];
+      return ra[2].localeCompare(rb[2]);
+    }),
+    storages: [...storages].sort((a, b) => parseSpecSizeGb(a) - parseSpecSizeGb(b)),
+  };
+}
+
+export function filterPixelRefurbished(
+  prod,
+  filterKey = 'all',
+  fx = state.fx,
+  targetCurrency = state.displayCurrency,
+  specFilter = {},
+) {
+  const modelFilter = String(specFilter?.model || '').trim();
+  const storageFilter = String(specFilter?.storage || '').trim();
+  const items = (prod?.items || []).filter((it) => {
+    if (filterKey === 'in_stock' && !it.inStock) return false;
+    if ((filterKey === 'US' || filterKey === 'JP') && it.countryCode !== filterKey) return false;
+    if (modelFilter && it.modelLabel !== modelFilter) return false;
+    if (storageFilter && it.storage !== storageFilter) return false;
+    return true;
+  });
+  return {
+    items: sortRefurbishedItemsAscending(items, fx, targetCurrency),
+    hasSpecFilter: Boolean(modelFilter || storageFilter),
+  };
 }
 
 export function sortRefurbishedItemsAscending(items, fx, targetCurrency = state.displayCurrency) {
@@ -506,7 +659,15 @@ export function filterAppleGiftCards(prod, filterKey = 'all', searchQuery = '') 
 
 export function buildColumns(productKey, filterKey = 'all') {
   const cfg = PRODUCT_CONFIG[productKey];
-  if (!cfg || cfg.mode === 'dynamic_plans' || cfg.mode === 'apple_combo' || cfg.mode === 'gift_cards' || cfg.mode === 'apple_refurbished') return [];
+  if (
+    !cfg ||
+    cfg.mode === 'dynamic_plans' ||
+    cfg.mode === 'apple_combo' ||
+    cfg.mode === 'gift_cards' ||
+    cfg.mode === 'apple_refurbished' ||
+    cfg.mode === 'surface_refurbished' ||
+    cfg.mode === 'pixel_refurbished'
+  ) return [];
   const groupFilters = new Set(['personal', 'team', 'monthly', 'annual', 'standard', 'large', 'standalone', 'discount', 'family', 'premier']);
   const cols = [];
   for (const plan of cfg.plans) {
@@ -1195,6 +1356,9 @@ function renderHeaderAndStats(prod) {
   const isCombo = isAppleComboProduct(state.activeProduct);
   const isGiftCards = isGiftCardsProduct(state.activeProduct);
   const isRefurb = isRefurbishedProduct(state.activeProduct);
+  const isSurface = isSurfaceRefurbishedProduct(state.activeProduct);
+  const isPixel = isPixelRefurbishedProduct(state.activeProduct);
+  const isAnyRefurb = isRefurb || isSurface || isPixel;
 
   const comboCopy = isCombo ? formatAppleComboCopy(prod?.comboIndex) : null;
   const eyebrowEl = document.getElementById('heroEyebrow');
@@ -1222,7 +1386,7 @@ function renderHeaderAndStats(prod) {
   if (webItem) webItem.hidden = isAppleOnly;
   const appleItem = document.getElementById('appleUpdatedItem');
   if (appleItem) appleItem.hidden = isDynamic || isWebOnly;
-  const hideSuspectUi = isDynamic || isGiftCards || isRefurb || Boolean(cfg.disableSuspectGuard);
+  const hideSuspectUi = isDynamic || isGiftCards || isAnyRefurb || Boolean(cfg.disableSuspectGuard);
   const suspectStat = document.getElementById('suspectStatItem');
   if (suspectStat) suspectStat.hidden = hideSuspectUi;
   const historyStat = document.getElementById('historyStatItem');
@@ -1232,12 +1396,16 @@ function renderHeaderAndStats(prod) {
   const maxTiersStat = document.getElementById('maxTiersStatItem');
   if (maxTiersStat) maxTiersStat.hidden = !isDynamic;
   const verifiedOnlyLabel = document.getElementById('verifiedOnlyLabel');
-  if (verifiedOnlyLabel) verifiedOnlyLabel.hidden = isDynamic || isCombo || isGiftCards || isRefurb;
+  if (verifiedOnlyLabel) verifiedOnlyLabel.hidden = isDynamic || isCombo || isGiftCards || isAnyRefurb;
   const suspectOnlyLabel = document.getElementById('suspectOnlyLabel');
   if (suspectOnlyLabel) suspectOnlyLabel.hidden = hideSuspectUi;
   const candidateLabel = document.querySelector('#candidateStatItem span');
   if (candidateLabel) {
-    candidateLabel.textContent = isRefurb
+    candidateLabel.textContent = isSurface
+      ? '收录全部配置'
+      : isPixel
+      ? '收录全部 SKU'
+      : isRefurb
       ? '在售官翻总数'
       : isGiftCards
       ? '官网直售支持内购国家'
@@ -1247,7 +1415,11 @@ function renderHeaderAndStats(prod) {
   }
   const validStatLabel = document.getElementById('validStatLabel');
   if (validStatLabel) {
-    validStatLabel.textContent = isRefurb
+    validStatLabel.textContent = isSurface
+      ? '当前有货配置'
+      : isPixel
+      ? '当前有货 SKU'
+      : isRefurb
       ? 'Mac mini 有货地区'
       : isGiftCards
       ? '官网仅硬件专卡（已隔离）'
@@ -1262,11 +1434,18 @@ function renderHeaderAndStats(prod) {
       : '含有效月价地区';
   }
   const searchField = document.getElementById('searchField');
-  if (searchField) searchField.hidden = isRefurb;
-  const showRefurbSpecFilters = isRefurb && (state.tierFilter === 'mac_mini' || state.tierFilter === 'iphone_jp');
+  if (searchField) searchField.hidden = isAnyRefurb;
+  const showRefurbSpecFilters =
+    isSurface ||
+    isPixel ||
+    (isRefurb && (state.tierFilter === 'mac_mini' || state.tierFilter === 'iphone_jp'));
   const refurbSpecFilters = document.getElementById('refurbSpecFilters');
   if (refurbSpecFilters) {
     refurbSpecFilters.hidden = !showRefurbSpecFilters;
+  }
+  const refurbTertiaryField = document.getElementById('refurbTertiaryField');
+  if (refurbTertiaryField) {
+    refurbTertiaryField.hidden = !isSurface;
   }
   const searchInput = document.getElementById('searchInput');
   if (searchInput) {
@@ -1282,7 +1461,11 @@ function renderHeaderAndStats(prod) {
   if (footnoteEl) footnoteEl.textContent = comboCopy ? comboCopy.footnote : (cfg.footnote || DEFAULT_FOOTNOTE);
   const minTitleEl = document.getElementById('minimumTitle');
   if (minTitleEl) {
-    minTitleEl.textContent = isRefurb
+    minTitleEl.textContent = isSurface
+      ? 'Surface 官翻最低价看板（个人 / 商用）'
+      : isPixel
+      ? 'Pixel 官翻最低价看板（美区 / 日区）'
+      : isRefurb
       ? '官翻最低价看板（一次买断）'
       : isCombo
       ? '5 档云空间最低组合看板'
@@ -1292,7 +1475,11 @@ function renderHeaderAndStats(prod) {
   }
   const tableTitleEl = document.getElementById('tableTitle');
   if (tableTitleEl) {
-    tableTitleEl.textContent = isRefurb
+    tableTitleEl.textContent = isSurface
+      ? 'Microsoft Surface 美区官翻全系配置升序列表'
+      : isPixel
+      ? 'Google Pixel 美 / 日官方认证翻新全系 SKU 升序列表'
+      : isRefurb
       ? '苹果官翻 Mac mini（6 地）与日区 iPhone 升序列表'
       : isGiftCards
       ? '苹果官网直售礼品卡（支持 App Store 应用内购）'
@@ -1323,7 +1510,21 @@ function renderHeaderAndStats(prod) {
   let totalPlans = 0;
   let maxTiers = 0;
 
-  if (isRefurb) {
+  if (isSurface) {
+    const s = prod?.summary || {};
+    const allItems = prod?.items || [];
+    document.getElementById('candidateCount').textContent = String(s.totalItems ?? allItems.length);
+    document.getElementById('validCount').textContent = String(s.inStockCount ?? allItems.filter((it) => it.inStock).length);
+    document.getElementById('suspectCount').textContent = '0';
+    document.getElementById('historyRetainedCount').textContent = '0';
+  } else if (isPixel) {
+    const s = prod?.summary || {};
+    const allItems = prod?.items || [];
+    document.getElementById('candidateCount').textContent = String(s.totalItems ?? allItems.length);
+    document.getElementById('validCount').textContent = String(s.inStockCount ?? allItems.filter((it) => it.inStock).length);
+    document.getElementById('suspectCount').textContent = '0';
+    document.getElementById('historyRetainedCount').textContent = '0';
+  } else if (isRefurb) {
     const s = prod?.summary || {};
     document.getElementById('candidateCount').textContent = String(s.totalItems ?? ((prod?.macMini?.items?.length || 0) + (prod?.iphoneJp?.items?.length || 0)));
     document.getElementById('validCount').textContent = `${s.macMiniInStockRegions ?? 0} / ${s.macMiniRegions ?? 6}`;
@@ -1431,6 +1632,8 @@ function renderFilterPills() {
   const isCombo = isAppleComboProduct(state.activeProduct);
   const isGiftCards = isGiftCardsProduct(state.activeProduct);
   const isRefurb = isRefurbishedProduct(state.activeProduct);
+  const isSurface = isSurfaceRefurbishedProduct(state.activeProduct);
+  const isPixel = isPixelRefurbishedProduct(state.activeProduct);
   const host = document.getElementById('tierFilters');
   host.innerHTML = cfg.filters
     .map((f) => `<button type="button" class="tier-pill ${state.tierFilter === f.key ? 'active' : ''}" data-filter="${f.key}">${escapeHTML(f.label)}</button>`)
@@ -1447,6 +1650,17 @@ function renderFilterPills() {
           state.refurbIphoneModel = '';
           state.refurbIphoneStorage = '';
         }
+        const scrollBox = document.getElementById('priceTableScroll');
+        if (scrollBox) scrollBox.scrollLeft = 0;
+      } else if (isSurface) {
+        state.surfaceModel = '';
+        state.surfaceMemory = '';
+        state.surfaceStorage = '';
+        const scrollBox = document.getElementById('priceTableScroll');
+        if (scrollBox) scrollBox.scrollLeft = 0;
+      } else if (isPixel) {
+        state.pixelModel = '';
+        state.pixelStorage = '';
         const scrollBox = document.getElementById('priceTableScroll');
         if (scrollBox) scrollBox.scrollLeft = 0;
       } else if (isDynamic) {
@@ -2664,6 +2878,398 @@ function renderAppleRefurbishedView(prod) {
   }
 }
 
+function surfaceSpecsList(item) {
+  const specs = [];
+  if (item.chip) specs.push(item.chip);
+  if (item.display) specs.push(item.display);
+  if (item.memory) specs.push(item.memory);
+  if (item.storage) specs.push(item.storage);
+  if (item.network) specs.push(item.network);
+  if (item.color) specs.push(item.color);
+  return specs;
+}
+
+function openSurfaceDetailDialog(item) {
+  if (!item) return;
+  const dialog = document.getElementById('priceDetails');
+  document.getElementById('detailTitle').textContent =
+    `${item.flag || '🇺🇸'} 美国（US）· ${item.modelLabel}${item.partNumber ? ` · ${item.partNumber}` : ''}`;
+
+  const valActive = convertedAmountFromPrice(item.amount, item.currency, state.fx, state.displayCurrency);
+  const valCny = convertedAmountFromPrice(item.amount, item.currency, state.fx, 'CNY');
+  const valHkd = convertedAmountFromPrice(item.amount, item.currency, state.fx, 'HKD');
+  const valEur = convertedAmountFromPrice(item.amount, item.currency, state.fx, 'EUR');
+  const safeUrl = safeSourceUrl(item.productUrl || item.pdpUrl);
+  const specs = surfaceSpecsList(item);
+  const srcLink = safeUrl
+    ? `<a href="${escapeHTML(safeUrl)}" target="_blank" rel="noopener noreferrer">${escapeHTML(safeUrl)} ↗</a>`
+    : '—';
+
+  document.getElementById('detailBody').innerHTML = `
+    <div class="detail-price">${escapeHTML(formatMoney(item.amount, item.currency))}</div>
+    <div class="detail-eur">${escapeHTML(formatOneTimeConverted(valActive))}（${escapeHTML(item.stockText)} · ${escapeHTML(item.channelLabel)} · 不含州消费税${item.msrp ? ` · 原价 ${escapeHTML(formatMoney(item.msrp, item.currency))}` : ''}）</div>
+    <div class="detail-reason">${escapeHTML(item.title || item.modelLabel)}</div>
+    <dl class="detail-grid">
+      <dt>产品线</dt><dd>${escapeHTML(item.series || 'Surface')} · ${escapeHTML(item.channelLabel)}</dd>
+      <dt>微软 MPN</dt><dd>${escapeHTML(item.partNumber || item.skuId || '—')}</dd>
+      <dt>硬件配置</dt><dd>${escapeHTML(specs.join(' · ') || '—')}</dd>
+      ${item.msrp ? `<dt>官翻原价</dt><dd>${escapeHTML(formatMoney(item.msrp, item.currency))}${item.savingsText ? `（${escapeHTML(item.savingsText)}）` : ''}</dd>` : ''}
+      <dt>三币种参考</dt><dd>${escapeHTML(formatOneTimeConverted(valCny, 'CNY'))} ｜ ${escapeHTML(formatOneTimeConverted(valHkd, 'HKD'))} ｜ ${escapeHTML(formatOneTimeConverted(valEur, 'EUR'))}</dd>
+      <dt>采集时间</dt><dd>${escapeHTML(formatTime(item.observedAt))}</dd>
+      <dt>官网配置页</dt><dd>${srcLink}</dd>
+    </dl>
+  `;
+  dialog.showModal();
+}
+
+function renderSurfaceRefurbishedView(prod) {
+  const curMeta = displayCurrencyMeta(state.displayCurrency);
+  const grid = document.getElementById('minimumGrid');
+  const table = document.getElementById('priceTable');
+  const thead = document.getElementById('tableHead');
+  const tbody = document.getElementById('tableBody');
+  const jumpsHost = document.getElementById('tierJumpPills');
+  const excludedPanel = document.getElementById('excludedPanel');
+
+  const allItems = prod?.items || [];
+  const consumerSorted = sortRefurbishedItemsAscending(
+    allItems.filter((it) => it.channel === 'consumer' && it.inStock),
+    state.fx,
+    state.displayCurrency,
+  );
+  const businessSorted = sortRefurbishedItemsAscending(
+    allItems.filter((it) => it.channel === 'business' && it.inStock),
+    state.fx,
+    state.displayCurrency,
+  );
+  const consumerBest = consumerSorted[0] || sortRefurbishedItemsAscending(allItems.filter((it) => it.channel === 'consumer'), state.fx, state.displayCurrency)[0] || null;
+  const businessBest = businessSorted[0] || sortRefurbishedItemsAscending(allItems.filter((it) => it.channel === 'business'), state.fx, state.displayCurrency)[0] || null;
+
+  grid.classList.remove('cols-5');
+  grid.classList.add('cols-2');
+  const cardHtml = (label, badgeText, entry, emptyText, tone, cardKey) => {
+    if (!entry) {
+      return `<div class="minimum-card ${tone}"><div class="card-heading"><span>${escapeHTML(label)}</span><span class="source-label">${escapeHTML(badgeText)}</span></div><div class="empty-minimum">${escapeHTML(emptyText)}</div></div>`;
+    }
+    const { item, converted } = entry;
+    const specLine = surfaceSpecsList(item).slice(0, 4).join(' · ');
+    return `<button type="button" class="minimum-card ${tone}" data-surface-best="${escapeHTML(cardKey)}">
+      <div class="card-heading"><span>${escapeHTML(label)}</span><span class="source-label">${escapeHTML(item.inStock ? '有货 · 美区' : '暂缺货 · 美区')}</span></div>
+      <div class="minimum-country">🇺🇸 ${escapeHTML(item.modelLabel)}</div>
+      <div class="minimum-local">${escapeHTML(formatMoney(item.amount, item.currency))}</div>
+      <div class="minimum-eur">${escapeHTML(formatOneTimeConverted(converted))}</div>
+      ${specLine ? `<div class="refurb-specs-card">${escapeHTML(specLine)}</div>` : ''}
+    </button>`;
+  };
+  grid.innerHTML =
+    cardHtml('个人版 Surface 官翻最低', '美区直售', consumerBest, '当前暂无个人版库存', '', 'consumer') +
+    cardHtml('商用版 Surface 官翻最低', '美区直售', businessBest, '当前暂无商用版库存', 'purple', 'business');
+  grid.querySelectorAll('[data-surface-best]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const target = btn.dataset.surfaceBest === 'consumer' ? consumerBest?.item : businessBest?.item;
+      if (target) openSurfaceDetailDialog(target);
+    });
+  });
+  const s = prod?.summary || {};
+  document.getElementById('minimumSubtle').textContent =
+    `共 ${s.productLineCount ?? (prod?.productLines || []).length} 条产品线 / ${allItems.length} 个配置 · 按${curMeta.label}升序`;
+
+  const opts = getSurfaceRefurbishedSpecOptions(prod, state.tierFilter);
+  if (state.surfaceModel && !opts.models.includes(state.surfaceModel)) state.surfaceModel = '';
+  if (state.surfaceMemory && !opts.memories.includes(state.surfaceMemory)) state.surfaceMemory = '';
+  if (state.surfaceStorage && !opts.storages.includes(state.surfaceStorage)) state.surfaceStorage = '';
+  const primaryLabel = document.getElementById('refurbPrimaryLabel');
+  const secondaryLabel = document.getElementById('refurbSecondaryLabel');
+  const tertiaryLabel = document.getElementById('refurbTertiaryLabel');
+  const chipSel = document.getElementById('refurbChipSelect');
+  const memSel = document.getElementById('refurbMemorySelect');
+  const storSel = document.getElementById('refurbStorageSelect');
+  if (primaryLabel) primaryLabel.textContent = '型号';
+  if (secondaryLabel) secondaryLabel.textContent = '内存';
+  if (tertiaryLabel) tertiaryLabel.textContent = '硬盘';
+  if (chipSel) {
+    chipSel.innerHTML = `<option value="">全部型号</option>` + opts.models.map((m) => `<option value="${escapeHTML(m)}">${escapeHTML(m)}</option>`).join('');
+    chipSel.value = state.surfaceModel;
+  }
+  if (memSel) {
+    memSel.innerHTML = `<option value="">全部内存</option>` + opts.memories.map((m) => `<option value="${escapeHTML(m)}">${escapeHTML(m)}</option>`).join('');
+    memSel.value = state.surfaceMemory;
+  }
+  if (storSel) {
+    storSel.innerHTML = `<option value="">全部硬盘</option>` + opts.storages.map((st) => `<option value="${escapeHTML(st)}">${escapeHTML(st)}</option>`).join('');
+    storSel.value = state.surfaceStorage;
+  }
+
+  const filtered = filterSurfaceRefurbished(prod, state.tierFilter, state.fx, state.displayCurrency, {
+    model: state.surfaceModel,
+    memory: state.surfaceMemory,
+    storage: state.surfaceStorage,
+  });
+  const itemMap = new Map();
+
+  table.className = 'refurb-table';
+  thead.innerHTML = `
+    <tr class="disney-head">
+      <th scope="col" class="rank-head">#</th>
+      <th scope="col" class="refurb-cat-head">版本</th>
+      <th scope="col" class="refurb-region-head">库存</th>
+      <th scope="col" class="refurb-model-head">型号与配置</th>
+      <th scope="col" class="refurb-num-head refurb-local-head">美区官网价</th>
+      <th scope="col" class="refurb-num-head refurb-conv-head">折合${escapeHTML(curMeta.label)} ↑</th>
+      <th scope="col" class="refurb-num-head refurb-link-head">官网直达</th>
+    </tr>
+  `;
+  if (jumpsHost) jumpsHost.innerHTML = '';
+
+  if (!filtered.items.length) {
+    tbody.innerHTML = `<tr class="empty-table"><td colspan="7">没有符合当前筛选条件的 Surface 官翻配置。</td></tr>`;
+  } else {
+    tbody.innerHTML = filtered.items.map(({ item, converted }, idx) => {
+      itemMap.set(item.id, item);
+      const safeUrl = safeSourceUrl(item.productUrl || item.pdpUrl);
+      const specs = surfaceSpecsList(item);
+      const chBadge = item.channel === 'business'
+        ? '<span class="refurb-cat-badge biz">商用版</span>'
+        : '<span class="refurb-cat-badge consumer">个人版</span>';
+      const stockBadge = item.inStock
+        ? '<span class="refurb-cat-badge in-stock">有货</span>'
+        : '<span class="refurb-cat-badge out-of-stock">缺货</span>';
+      const stockInline = item.inStock
+        ? '<span class="refurb-cat-badge in-stock refurb-stock-inline">有货</span>'
+        : '<span class="refurb-cat-badge out-of-stock refurb-stock-inline">缺货</span>';
+      const buyHtml = safeUrl
+        ? `<a class="refurb-buy-link" href="${escapeHTML(safeUrl)}" target="_blank" rel="noopener noreferrer">购买 ↗</a>`
+        : '—';
+      const mobileBuyHtml = safeUrl
+        ? `<a class="refurb-mobile-buy" href="${escapeHTML(safeUrl)}" target="_blank" rel="noopener noreferrer">购买 ↗</a>`
+        : '';
+      const localText = formatMoney(item.amount, item.currency);
+      const msrpHtml = item.msrp ? `<div class="refurb-msrp">${escapeHTML(formatMoney(item.msrp, item.currency))}</div>` : '';
+      return `<tr class="${item.inStock ? '' : 'refurb-oos-row'}">
+        <td class="rank-cell">${idx + 1}</td>
+        <td class="refurb-cat-cell">${chBadge}</td>
+        <td class="refurb-region-cell">${stockBadge}</td>
+        <td class="refurb-model-cell">
+          <button type="button" class="refurb-model-btn" data-surface-id="${escapeHTML(item.id)}">
+            <div class="refurb-model-title"><span class="refurb-mobile-region">${escapeHTML(item.channelLabel)} · </span>${escapeHTML(item.modelLabel)}${stockInline}${item.partNumber ? ` <span class="refurb-part">${escapeHTML(item.partNumber)}</span>` : ''}</div>
+            <div class="refurb-specs">${specs.map((sp) => `<span class="refurb-spec-chip">${escapeHTML(sp)}</span>`).join('')}</div>
+          </button>
+        </td>
+        <td class="refurb-num-cell refurb-local-cell">${escapeHTML(localText)}${msrpHtml}</td>
+        <td class="refurb-num-cell sorted">
+          <div class="refurb-conv-price">${escapeHTML(formatOneTimeConverted(converted))}</div>
+          <div class="refurb-mobile-local">${escapeHTML(localText)}</div>
+          ${mobileBuyHtml}
+        </td>
+        <td class="refurb-link-cell">${buyHtml}</td>
+      </tr>`;
+    }).join('');
+  }
+
+  tbody.querySelectorAll('.refurb-model-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const it = itemMap.get(btn.dataset.surfaceId);
+      if (it) openSurfaceDetailDialog(it);
+    });
+  });
+
+  const inStockShown = filtered.items.filter((x) => x.item.inStock).length;
+  const specParts = [];
+  if (state.surfaceModel) specParts.push(`型号 ${state.surfaceModel}`);
+  if (state.surfaceMemory) specParts.push(`内存 ${state.surfaceMemory}`);
+  if (state.surfaceStorage) specParts.push(`硬盘 ${state.surfaceStorage}`);
+  const specHint = specParts.length ? ` · 已筛选：${specParts.join(' / ')}` : '';
+  document.getElementById('tableStats').textContent =
+    `当前显示 ${filtered.items.length} 个配置（有货 ${inStockShown} 个 / 缺货 ${filtered.items.length - inStockShown} 个${specHint} · 按${curMeta.label}升序）`;
+
+  if (excludedPanel) excludedPanel.hidden = true;
+  if (typeof requestAnimationFrame === 'function') requestAnimationFrame(syncScrollAssist);
+}
+
+function pixelSpecsList(item) {
+  const specs = [];
+  if (item.storage) specs.push(item.storage);
+  if (item.color) specs.push(item.color);
+  if (item.carrier) specs.push(item.carrier);
+  if (item.connectivity) specs.push(item.connectivity);
+  return specs;
+}
+
+function openPixelDetailDialog(item) {
+  if (!item) return;
+  const dialog = document.getElementById('priceDetails');
+  document.getElementById('detailTitle').textContent =
+    `${item.flag || ''} ${item.countryName}（${item.countryCode}）· ${item.modelLabel}`;
+
+  const valActive = convertedAmountFromPrice(item.amount, item.currency, state.fx, state.displayCurrency);
+  const valCny = convertedAmountFromPrice(item.amount, item.currency, state.fx, 'CNY');
+  const valHkd = convertedAmountFromPrice(item.amount, item.currency, state.fx, 'HKD');
+  const valEur = convertedAmountFromPrice(item.amount, item.currency, state.fx, 'EUR');
+  const safeUrl = safeSourceUrl(item.productUrl || item.sourceUrl);
+  const specs = pixelSpecsList(item);
+  const srcLink = safeUrl
+    ? `<a href="${escapeHTML(safeUrl)}" target="_blank" rel="noopener noreferrer">${escapeHTML(safeUrl)} ↗</a>`
+    : '—';
+
+  document.getElementById('detailBody').innerHTML = `
+    <div class="detail-price">${escapeHTML(formatMoney(item.amount, item.currency))}</div>
+    <div class="detail-eur">${escapeHTML(formatOneTimeConverted(valActive))}（${escapeHTML(item.stockText)} · Google 官方认证翻新 · ${escapeHTML(item.taxNote || '')}）</div>
+    <div class="detail-reason">${escapeHTML(item.title || item.modelLabel)}</div>
+    <dl class="detail-grid">
+      <dt>官方 SKU</dt><dd>${escapeHTML(item.skuCode || '—')}</dd>
+      <dt>规格明细</dt><dd>${escapeHTML(specs.join(' · ') || '—')}</dd>
+      <dt>三币种参考</dt><dd>${escapeHTML(formatOneTimeConverted(valCny, 'CNY'))} ｜ ${escapeHTML(formatOneTimeConverted(valHkd, 'HKD'))} ｜ ${escapeHTML(formatOneTimeConverted(valEur, 'EUR'))}</dd>
+      <dt>采集时间</dt><dd>${escapeHTML(formatTime(item.observedAt))}</dd>
+      <dt>Google 商店</dt><dd>${srcLink}</dd>
+    </dl>
+  `;
+  dialog.showModal();
+}
+
+function renderPixelRefurbishedView(prod) {
+  const curMeta = displayCurrencyMeta(state.displayCurrency);
+  const grid = document.getElementById('minimumGrid');
+  const table = document.getElementById('priceTable');
+  const thead = document.getElementById('tableHead');
+  const tbody = document.getElementById('tableBody');
+  const jumpsHost = document.getElementById('tierJumpPills');
+  const excludedPanel = document.getElementById('excludedPanel');
+
+  const allItems = prod?.items || [];
+  const usItems = allItems.filter((it) => it.countryCode === 'US');
+  const jpItems = allItems.filter((it) => it.countryCode === 'JP');
+  const usBest = sortRefurbishedItemsAscending(usItems.filter((it) => it.inStock), state.fx, state.displayCurrency)[0]
+    || sortRefurbishedItemsAscending(usItems, state.fx, state.displayCurrency)[0]
+    || null;
+  const jpBest = sortRefurbishedItemsAscending(jpItems.filter((it) => it.inStock), state.fx, state.displayCurrency)[0]
+    || sortRefurbishedItemsAscending(jpItems, state.fx, state.displayCurrency)[0]
+    || null;
+
+  grid.classList.remove('cols-5');
+  grid.classList.add('cols-2');
+  const cardHtml = (label, entry, emptyText, tone, cardKey) => {
+    if (!entry) {
+      return `<div class="minimum-card ${tone}"><div class="card-heading"><span>${escapeHTML(label)}</span><span class="source-label">Google 商店</span></div><div class="empty-minimum">${escapeHTML(emptyText)}</div></div>`;
+    }
+    const { item, converted } = entry;
+    const specLine = pixelSpecsList(item).join(' · ');
+    return `<button type="button" class="minimum-card ${tone}" data-pixel-best="${escapeHTML(cardKey)}">
+      <div class="card-heading"><span>${escapeHTML(label)}</span><span class="source-label">${escapeHTML(item.inStock ? '有货' : '暂缺货')}</span></div>
+      <div class="minimum-country">${escapeHTML(item.flag || '')} ${escapeHTML(item.countryName)} · ${escapeHTML(item.modelLabel)}</div>
+      <div class="minimum-local">${escapeHTML(formatMoney(item.amount, item.currency))}</div>
+      <div class="minimum-eur">${escapeHTML(formatOneTimeConverted(converted))}</div>
+      ${specLine ? `<div class="refurb-specs-card">${escapeHTML(specLine)}</div>` : ''}
+    </button>`;
+  };
+  grid.innerHTML =
+    cardHtml('🇺🇸 美区官翻 Pixel 最低', usBest, '美区当前暂无库存', '', 'US') +
+    cardHtml('🇯🇵 日区官翻 Pixel 最低', jpBest, '日区当前暂无库存', 'purple', 'JP');
+  grid.querySelectorAll('[data-pixel-best]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const target = btn.dataset.pixelBest === 'US' ? usBest?.item : jpBest?.item;
+      if (target) openPixelDetailDialog(target);
+    });
+  });
+  document.getElementById('minimumSubtle').textContent = `按${curMeta.label}升序 · 点击卡片查看完整 SKU 与购买链接`;
+
+  const opts = getPixelRefurbishedSpecOptions(prod, state.tierFilter);
+  if (state.pixelModel && !opts.models.includes(state.pixelModel)) state.pixelModel = '';
+  if (state.pixelStorage && !opts.storages.includes(state.pixelStorage)) state.pixelStorage = '';
+  const primaryLabel = document.getElementById('refurbPrimaryLabel');
+  const secondaryLabel = document.getElementById('refurbSecondaryLabel');
+  const chipSel = document.getElementById('refurbChipSelect');
+  const memSel = document.getElementById('refurbMemorySelect');
+  if (primaryLabel) primaryLabel.textContent = '机型';
+  if (secondaryLabel) secondaryLabel.textContent = '容量';
+  if (chipSel) {
+    chipSel.innerHTML = `<option value="">全部机型</option>` + opts.models.map((m) => `<option value="${escapeHTML(m)}">${escapeHTML(m)}</option>`).join('');
+    chipSel.value = state.pixelModel;
+  }
+  if (memSel) {
+    memSel.innerHTML = `<option value="">全部容量</option>` + opts.storages.map((st) => `<option value="${escapeHTML(st)}">${escapeHTML(st)}</option>`).join('');
+    memSel.value = state.pixelStorage;
+  }
+
+  const filtered = filterPixelRefurbished(prod, state.tierFilter, state.fx, state.displayCurrency, {
+    model: state.pixelModel,
+    storage: state.pixelStorage,
+  });
+  const itemMap = new Map();
+
+  table.className = 'refurb-table';
+  thead.innerHTML = `
+    <tr class="disney-head">
+      <th scope="col" class="rank-head">#</th>
+      <th scope="col" class="refurb-cat-head">库存</th>
+      <th scope="col" class="refurb-region-head">地区</th>
+      <th scope="col" class="refurb-model-head">机型与规格</th>
+      <th scope="col" class="refurb-num-head refurb-local-head">本地官网价</th>
+      <th scope="col" class="refurb-num-head refurb-conv-head">折合${escapeHTML(curMeta.label)} ↑</th>
+      <th scope="col" class="refurb-num-head refurb-link-head">官网直达</th>
+    </tr>
+  `;
+  if (jumpsHost) jumpsHost.innerHTML = '';
+
+  if (!filtered.items.length) {
+    tbody.innerHTML = `<tr class="empty-table"><td colspan="7">没有符合当前筛选条件的 Pixel 官翻机型。</td></tr>`;
+  } else {
+    tbody.innerHTML = filtered.items.map(({ item, converted }, idx) => {
+      itemMap.set(item.id, item);
+      const safeUrl = safeSourceUrl(item.productUrl || item.sourceUrl);
+      const specs = pixelSpecsList(item);
+      const stockBadge = item.inStock
+        ? '<span class="refurb-cat-badge in-stock">有货</span>'
+        : '<span class="refurb-cat-badge out-of-stock">缺货</span>';
+      const stockInline = item.inStock
+        ? '<span class="refurb-cat-badge in-stock refurb-stock-inline">有货</span>'
+        : '<span class="refurb-cat-badge out-of-stock refurb-stock-inline">缺货</span>';
+      const buyHtml = safeUrl
+        ? `<a class="refurb-buy-link" href="${escapeHTML(safeUrl)}" target="_blank" rel="noopener noreferrer">购买 ↗</a>`
+        : '—';
+      const mobileBuyHtml = safeUrl
+        ? `<a class="refurb-mobile-buy" href="${escapeHTML(safeUrl)}" target="_blank" rel="noopener noreferrer">购买 ↗</a>`
+        : '';
+      const localText = formatMoney(item.amount, item.currency);
+      return `<tr class="${item.inStock ? '' : 'refurb-oos-row'}">
+        <td class="rank-cell">${idx + 1}</td>
+        <td class="refurb-cat-cell">${stockBadge}</td>
+        <td class="refurb-region-cell"><span class="country-flag">${escapeHTML(item.flag || '')}</span>${escapeHTML(item.countryName)} <span class="country-code">${escapeHTML(item.countryCode)}</span></td>
+        <td class="refurb-model-cell">
+          <button type="button" class="refurb-model-btn" data-pixel-id="${escapeHTML(item.id)}">
+            <div class="refurb-model-title"><span class="refurb-mobile-region">${escapeHTML(item.flag || '')}${escapeHTML(item.countryCode)} · </span>${escapeHTML(item.modelLabel)}${stockInline}</div>
+            <div class="refurb-specs">${specs.map((sp) => `<span class="refurb-spec-chip">${escapeHTML(sp)}</span>`).join('')}</div>
+          </button>
+        </td>
+        <td class="refurb-num-cell refurb-local-cell">${escapeHTML(localText)}</td>
+        <td class="refurb-num-cell sorted">
+          <div class="refurb-conv-price">${escapeHTML(formatOneTimeConverted(converted))}</div>
+          <div class="refurb-mobile-local">${escapeHTML(localText)}</div>
+          ${mobileBuyHtml}
+        </td>
+        <td class="refurb-link-cell">${buyHtml}</td>
+      </tr>`;
+    }).join('');
+  }
+
+  tbody.querySelectorAll('.refurb-model-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const it = itemMap.get(btn.dataset.pixelId);
+      if (it) openPixelDetailDialog(it);
+    });
+  });
+
+  const inStockShown = filtered.items.filter((x) => x.item.inStock).length;
+  const specParts = [];
+  if (state.pixelModel) specParts.push(`机型 ${state.pixelModel}`);
+  if (state.pixelStorage) specParts.push(`容量 ${state.pixelStorage}`);
+  const specHint = specParts.length ? ` · 已筛选：${specParts.join(' / ')}` : '';
+  document.getElementById('tableStats').textContent =
+    `当前显示 ${filtered.items.length} 个 SKU（有货 ${inStockShown} 个 / 缺货 ${filtered.items.length - inStockShown} 个${specHint} · 按${curMeta.label}升序）`;
+
+  if (excludedPanel) excludedPanel.hidden = true;
+  if (typeof requestAnimationFrame === 'function') requestAnimationFrame(syncScrollAssist);
+}
+
 function renderAppleGiftCardsTable(prod) {
   const table = document.getElementById('priceTable');
   const thead = document.getElementById('tableHead');
@@ -2839,6 +3445,8 @@ function renderAdminBody() {
             <option value="apple_one">仅 Apple One（家庭 + 高级，零代理）</option>
             <option value="apple_gift_cards">仅苹果直售礼品卡（23 国链接核验，零代理）</option>
             <option value="apple_refurbished">仅苹果官翻（Mac mini 6 地 + 日区 iPhone，零代理）</option>
+            <option value="surface_refurbished">仅 Microsoft Surface 官翻（美区全系，零代理）</option>
+            <option value="pixel_refurbished">仅 Google Pixel 官翻（美 / 日，零代理）</option>
           </select>
         </label>
         <label class="form-field">渠道范围
@@ -2969,11 +3577,17 @@ function renderAll() {
   const isCombo = isAppleComboProduct(state.activeProduct);
   const isGiftCards = isGiftCardsProduct(state.activeProduct);
   const isRefurb = isRefurbishedProduct(state.activeProduct);
+  const isSurface = isSurfaceRefurbishedProduct(state.activeProduct);
+  const isPixel = isPixelRefurbishedProduct(state.activeProduct);
   const pager = document.getElementById('comboPager');
   if (pager && !isCombo) pager.hidden = true;
   renderHeaderAndStats(prod);
   renderFilterPills();
-  if (isRefurb) {
+  if (isSurface) {
+    renderSurfaceRefurbishedView(prod);
+  } else if (isPixel) {
+    renderPixelRefurbishedView(prod);
+  } else if (isRefurb) {
     renderAppleRefurbishedView(prod);
   } else if (isGiftCards) {
     renderAppleGiftCardsTable(prod);
@@ -3069,7 +3683,11 @@ async function boot() {
       const scrollBox = document.getElementById('priceTableScroll');
       if (scrollBox) scrollBox.scrollLeft = 0;
       const nextHash =
-        next === 'apple_refurbished'
+        next === 'surface_refurbished'
+          ? '#surface-refurbished'
+          : next === 'pixel_refurbished'
+          ? '#pixel-refurbished'
+          : next === 'apple_refurbished'
           ? '#apple-refurbished'
           : next === 'apple_gift_cards'
           ? '#apple-gift-cards'
@@ -3134,7 +3752,11 @@ async function boot() {
     renderAll();
   });
   document.getElementById('refurbChipSelect')?.addEventListener('change', (ev) => {
-    if (state.tierFilter === 'iphone_jp') {
+    if (isSurfaceRefurbishedProduct(state.activeProduct)) {
+      state.surfaceModel = ev.target.value;
+    } else if (isPixelRefurbishedProduct(state.activeProduct)) {
+      state.pixelModel = ev.target.value;
+    } else if (state.tierFilter === 'iphone_jp') {
       state.refurbIphoneModel = ev.target.value;
     } else {
       state.refurbChip = ev.target.value;
@@ -3142,10 +3764,20 @@ async function boot() {
     renderAll();
   });
   document.getElementById('refurbMemorySelect')?.addEventListener('change', (ev) => {
-    if (state.tierFilter === 'iphone_jp') {
+    if (isSurfaceRefurbishedProduct(state.activeProduct)) {
+      state.surfaceMemory = ev.target.value;
+    } else if (isPixelRefurbishedProduct(state.activeProduct)) {
+      state.pixelStorage = ev.target.value;
+    } else if (state.tierFilter === 'iphone_jp') {
       state.refurbIphoneStorage = ev.target.value;
     } else {
       state.refurbMemory = ev.target.value;
+    }
+    renderAll();
+  });
+  document.getElementById('refurbStorageSelect')?.addEventListener('change', (ev) => {
+    if (isSurfaceRefurbishedProduct(state.activeProduct)) {
+      state.surfaceStorage = ev.target.value;
     }
     renderAll();
   });

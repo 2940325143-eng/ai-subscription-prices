@@ -581,6 +581,55 @@ def main() -> int:
                     assert "官方型号" in rf_detail and "三币种参考" in rf_detail and "一次买断" in rf_detail
                     page.locator("#closeDetailsBtn").click()
 
+                # Switch to Surface Refurbished tab (US consumer + business, all SKUs expanded)
+                page.locator("#tabSurfaceRefurbished").click()
+                page.wait_for_selector("table.refurb-table tbody tr")
+                assert not page.evaluate("document.documentElement.scrollWidth > window.innerWidth"), f"Surface Refurbished overflow at {vp}"
+                assert page.locator("#minimumSection").is_visible()
+                assert not page.locator("#searchField").is_visible()
+                assert page.locator("#refurbSpecFilters").is_visible()
+                assert page.locator("#refurbTertiaryField").is_visible()
+                surface_rows = page.locator("table.refurb-table tbody tr").count()
+                assert surface_rows >= 80, f"Expected >= 80 Surface SKUs (all consumer + business configs), got {surface_rows}"
+                assert "Surface" in page.locator("#tableBody").inner_text()
+                if vp["width"] <= 760:
+                    sf_overflow = page.evaluate("(() => { const el = document.getElementById('priceTableScroll'); return el.scrollWidth > el.clientWidth + 1; })()")
+                    assert not sf_overflow, f"Surface Refurbished table overflows horizontally on mobile {vp}"
+                    assert page.locator("table.refurb-table .refurb-mobile-local").first.is_visible()
+                    assert page.locator("table.refurb-table .refurb-mobile-buy").first.is_visible()
+                if vp["width"] == 1440:
+                    page.get_by_role("button", name="仅看有货", exact=True).click()
+                    in_stock_rows = page.locator("table.refurb-table tbody tr").count()
+                    assert 0 < in_stock_rows <= surface_rows
+                    page.get_by_role("button", name="全部全系", exact=True).click()
+                    page.locator("table.refurb-table .refurb-model-btn").first.click()
+                    sf_detail = page.locator("#detailBody").inner_text()
+                    assert "微软 MPN" in sf_detail and "三币种参考" in sf_detail
+                    page.locator("#closeDetailsBtn").click()
+
+                # Switch to Pixel Refurbished tab (US + JP)
+                page.locator("#tabPixelRefurbished").click()
+                page.wait_for_selector("table.refurb-table tbody tr")
+                assert not page.evaluate("document.documentElement.scrollWidth > window.innerWidth"), f"Pixel Refurbished overflow at {vp}"
+                assert page.locator("#minimumSection").is_visible()
+                assert not page.locator("#searchField").is_visible()
+                assert page.locator("#refurbSpecFilters").is_visible()
+                assert not page.locator("#refurbTertiaryField").is_visible()
+                pixel_rows = page.locator("table.refurb-table tbody tr").count()
+                assert pixel_rows >= 15, f"Expected >= 15 Pixel refurbished SKUs, got {pixel_rows}"
+                if vp["width"] <= 760:
+                    px_overflow = page.evaluate("(() => { const el = document.getElementById('priceTableScroll'); return el.scrollWidth > el.clientWidth + 1; })()")
+                    assert not px_overflow, f"Pixel Refurbished table overflows horizontally on mobile {vp}"
+                if vp["width"] == 1440:
+                    page.get_by_role("button", name="🇯🇵 日本", exact=True).click()
+                    jp_text = page.locator("#tableBody").inner_text()
+                    assert "JPY" in jp_text and "USD" not in jp_text
+                    page.get_by_role("button", name="全部（美 + 日）", exact=True).click()
+                    page.locator("table.refurb-table .refurb-model-btn").first.click()
+                    px_detail = page.locator("#detailBody").inner_text()
+                    assert "官方 SKU" in px_detail and "三币种参考" in px_detail
+                    page.locator("#closeDetailsBtn").click()
+
                 page.close()
             browser.close()
     finally:
@@ -591,7 +640,7 @@ def main() -> int:
     unexpected_console = [m for m in console_errors if "401" not in m]
     assert not unexpected_console, f"Unexpected console errors: {unexpected_console}"
     assert not page_errors, f"Uncaught page errors: {page_errors}"
-    print("PLAYWRIGHT QA PASSED: 1440px, 903px, 390px viewports across all 13 tabs (incl. Apple Refurbished, HBO Max, Claude & 23-country Apple Gift Cards).")
+    print("PLAYWRIGHT QA PASSED: 1440px, 903px, 390px viewports across all 15 tabs (incl. Apple/Surface/Pixel Refurbished, HBO Max, Claude & 23-country Apple Gift Cards).")
     return 0
 
 
