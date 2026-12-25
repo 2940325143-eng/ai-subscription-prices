@@ -15,6 +15,7 @@ import {
   filterAppleRefurbished,
   filterPixelRefurbished,
   filterSurfaceRefurbished,
+  filterZhuanzhuanItems,
   flattenDisneyPlansAscending,
   formatConverted,
   formatDisneyMoney,
@@ -26,6 +27,7 @@ import {
   getAppleRefurbishedSpecOptions,
   getPixelRefurbishedSpecOptions,
   getSurfaceRefurbishedSpecOptions,
+  getZhuanzhuanSpecOptions,
   minimumPricesForProduct,
   normalizeDisplayCurrency,
   productFromHash,
@@ -236,7 +238,9 @@ test('formatProductFreshness uses webUpdatedAt and appleUpdatedAt instead of sna
   assert.equal(freshness.fx.text, '2026-11-20');
 });
 
-test('productFromHash resolves all 15 products and Claude / Apple service / Gift Card / Refurbished filters', () => {
+test('productFromHash resolves all 16 products and Claude / Apple service / Gift Card / Refurbished / Zhuanzhuan filters', () => {
+  assert.equal(productFromHash('#zhuanzhuan'), 'zhuanzhuan_mcp');
+  assert.equal(productFromHash('#zz'), 'zhuanzhuan_mcp');
   assert.equal(productFromHash('#surface-refurbished'), 'surface_refurbished');
   assert.equal(productFromHash('#pixel-refurbished'), 'pixel_refurbished');
   assert.equal(productFromHash('#apple-refurbished'), 'apple_refurbished');
@@ -629,4 +633,20 @@ test('surface_refurbished and pixel_refurbished filter and sort ascending cleanl
   assert.deepEqual(pAll.items.map((x) => x.item.countryCode), ['JP', 'US']);
   const pInStock = filterPixelRefurbished(pixelProd, 'in_stock', fx, 'CNY');
   assert.deepEqual(pInStock.items.map((x) => x.item.countryCode), ['US']);
+
+  const zzProd = {
+    items: [
+      { id: 'ZZ:1', category: 'mac_mini', modelLabel: 'Mac mini M4', chip: 'M4', memory: '16 GB', conditionGroup: '95新', amount: 4488, currency: 'CNY' },
+      { id: 'ZZ:2', category: 'pixel', modelLabel: 'Pixel 9', storage: '128 GB', conditionGroup: '9成新', amount: 2928, currency: 'CNY' },
+      { id: 'ZZ:3', category: 'surface', modelLabel: 'Surface Laptop 7', memory: '16 GB', conditionGroup: '95新', amount: 4558, currency: 'CNY' },
+    ],
+  };
+  const zOpts = getZhuanzhuanSpecOptions(zzProd, 'mac_mini');
+  assert.deepEqual(zOpts.primaries, ['M4']);
+  assert.deepEqual(zOpts.secondaries, ['16 GB']);
+  assert.deepEqual(zOpts.conditions, ['95新']);
+  const zAll = filterZhuanzhuanItems(zzProd, 'all', fx, 'CNY');
+  assert.deepEqual(zAll.items.map((x) => x.item.id), ['ZZ:2', 'ZZ:1', 'ZZ:3']);
+  const zMini = filterZhuanzhuanItems(zzProd, 'mac_mini', fx, 'CNY', { primary: 'M4', condition: '95新' });
+  assert.deepEqual(zMini.items.map((x) => x.item.id), ['ZZ:1']);
 });

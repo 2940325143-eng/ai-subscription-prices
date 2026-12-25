@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       product:
-        description: Product to refresh (all, chatgpt, google_ultra, claude, disney_plus, netflix, hbo_max, x_subscription, icloud_plus, apple_music, apple_one, apple_services, apple_gift_cards, apple_refurbished, surface_refurbished, pixel_refurbished)
+        description: Product to refresh (all, chatgpt, google_ultra, claude, disney_plus, netflix, hbo_max, x_subscription, icloud_plus, apple_music, apple_one, apple_services, apple_gift_cards, apple_refurbished, surface_refurbished, pixel_refurbished, zhuanzhuan_mcp)
         required: true
         default: all
         type: choice
@@ -25,6 +25,7 @@ on:
           - apple_refurbished
           - surface_refurbished
           - pixel_refurbished
+          - zhuanzhuan_mcp
       scope:
         description: Channel scope (apple, web, all)
         required: true
@@ -74,10 +75,11 @@ jobs:
 
       - name: Run cloud price collector
         env:
-          IPROYAL_PROXY_USER: ${{ (inputs.product == 'all' || inputs.product == 'chatgpt' || inputs.product == 'google_ultra') && inputs.scope != 'apple' && secrets.IPROYAL_PROXY_USER || '' }}
-          IPROYAL_PROXY_PASS: ${{ (inputs.product == 'all' || inputs.product == 'chatgpt' || inputs.product == 'google_ultra') && inputs.scope != 'apple' && secrets.IPROYAL_PROXY_PASS || '' }}
-          IPROYAL_PROXY_ENDPOINT: ${{ (inputs.product == 'all' || inputs.product == 'chatgpt' || inputs.product == 'google_ultra') && inputs.scope != 'apple' && secrets.IPROYAL_PROXY_ENDPOINT || '' }}
+          IPROYAL_PROXY_USER: ${{ ((inputs.product == 'all' || inputs.product == 'chatgpt' || inputs.product == 'google_ultra') && inputs.scope != 'apple' || inputs.product == 'zhuanzhuan_mcp') && secrets.IPROYAL_PROXY_USER || '' }}
+          IPROYAL_PROXY_PASS: ${{ ((inputs.product == 'all' || inputs.product == 'chatgpt' || inputs.product == 'google_ultra') && inputs.scope != 'apple' || inputs.product == 'zhuanzhuan_mcp') && secrets.IPROYAL_PROXY_PASS || '' }}
+          IPROYAL_PROXY_ENDPOINT: ${{ ((inputs.product == 'all' || inputs.product == 'chatgpt' || inputs.product == 'google_ultra') && inputs.scope != 'apple' || inputs.product == 'zhuanzhuan_mcp') && secrets.IPROYAL_PROXY_ENDPOINT || '' }}
           X_SUBSCRIPTION_COOKIES_JSON: ${{ (inputs.product == 'all' || inputs.product == 'x_subscription') && secrets.X_SUBSCRIPTION_COOKIES_JSON || '' }}
+          ZHUANZHUAN_MCP_TOKEN: ${{ (inputs.product == 'all' || inputs.product == 'zhuanzhuan_mcp') && secrets.ZHUANZHUAN_MCP_TOKEN || '' }}
         run: |
           python3 -m collector.cli \
             --product "${{ inputs.product }}" \

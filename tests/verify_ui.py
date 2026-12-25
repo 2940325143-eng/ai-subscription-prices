@@ -630,6 +630,37 @@ def main() -> int:
                     assert "官方 SKU" in px_detail and "三币种参考" in px_detail
                     page.locator("#closeDetailsBtn").click()
 
+                # Switch to Zhuanzhuan MCP tab (Mac mini + Pixel + Surface)
+                page.locator("#tabZhuanzhuan").click()
+                page.wait_for_selector("table.refurb-table tbody tr")
+                assert not page.evaluate("document.documentElement.scrollWidth > window.innerWidth"), f"Zhuanzhuan tab overflow at {vp}"
+                assert page.locator("#minimumSection").is_visible()
+                assert page.locator("#minimumGrid .minimum-card").count() == 3
+                assert not page.locator("#searchField").is_visible()
+                assert not page.locator("#refurbSpecFilters").is_visible(), f"Zhuanzhuan spec filters must hide on 全部 view at {vp}"
+                zz_rows = page.locator("table.refurb-table tbody tr").count()
+                assert zz_rows >= 50, f"Expected >= 50 Zhuanzhuan rows across 3 categories, got {zz_rows}"
+                if vp["width"] <= 760:
+                    zz_overflow = page.evaluate("(() => { const el = document.getElementById('priceTableScroll'); return el.scrollWidth > el.clientWidth + 1; })()")
+                    assert not zz_overflow, f"Zhuanzhuan table overflows horizontally on mobile {vp}"
+                    assert page.locator("table.refurb-table .refurb-mobile-local").first.is_visible()
+                    assert page.locator("table.refurb-table .refurb-mobile-buy").first.is_visible()
+                if vp["width"] == 1440:
+                    page.get_by_role("button", name="💻 Mac mini", exact=True).click()
+                    assert page.locator("#refurbSpecFilters").is_visible()
+                    assert page.locator("#refurbPrimaryLabel").inner_text().strip() == "芯片"
+                    page.get_by_role("button", name="📱 Pixel 手机", exact=True).click()
+                    assert page.locator("#refurbPrimaryLabel").inner_text().strip() == "机型"
+                    assert page.locator("#refurbSecondaryLabel").inner_text().strip() == "容量"
+                    page.get_by_role("button", name="🖥️ 微软 Surface", exact=True).click()
+                    assert page.locator("#refurbPrimaryLabel").inner_text().strip() == "机型"
+                    page.get_by_role("button", name="全部（Mac mini + Pixel + Surface）", exact=True).click()
+                    assert not page.locator("#refurbSpecFilters").is_visible()
+                    page.locator("table.refurb-table .refurb-model-btn").first.click()
+                    zz_detail = page.locator("#detailBody").inner_text()
+                    assert "商品 ID" in zz_detail and "三币种参考" in zz_detail
+                    page.locator("#closeDetailsBtn").click()
+
                 page.close()
             browser.close()
     finally:
@@ -640,7 +671,7 @@ def main() -> int:
     unexpected_console = [m for m in console_errors if "401" not in m]
     assert not unexpected_console, f"Unexpected console errors: {unexpected_console}"
     assert not page_errors, f"Uncaught page errors: {page_errors}"
-    print("PLAYWRIGHT QA PASSED: 1440px, 903px, 390px viewports across all 15 tabs (incl. Apple/Surface/Pixel Refurbished, HBO Max, Claude & 23-country Apple Gift Cards).")
+    print("PLAYWRIGHT QA PASSED: 1440px, 903px, 390px viewports across all 16 tabs (incl. Zhuanzhuan MCP, Apple/Surface/Pixel Refurbished, HBO Max, Claude & 23-country Apple Gift Cards).")
     return 0
 
 

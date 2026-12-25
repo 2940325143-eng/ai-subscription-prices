@@ -1,4 +1,4 @@
-/* Unified global cloud subscription & refurbished hardware explorer (15 products / views) */
+/* Unified global cloud subscription & refurbished/secondhand hardware explorer (16 products / views) */
 
 export const PRODUCT_CONFIG = Object.freeze({
   chatgpt: Object.freeze({
@@ -302,6 +302,24 @@ export const PRODUCT_CONFIG = Object.freeze({
       { key: 'JP', label: '🇯🇵 日本' },
     ]),
   }),
+  zhuanzhuan_mcp: Object.freeze({
+    key: 'zhuanzhuan_mcp',
+    mode: 'zhuanzhuan_mcp',
+    webOnly: true,
+    disableSuspectGuard: true,
+    title: '转转在售',
+    eyebrow: 'OFFICIAL ZHUANZHUAN OPEN PLATFORM MCP · SEARCH + PRODUCT_DETAIL',
+    description: '通过转转开放平台官方 MCP（search + product_detail）实时监控转转在售的苹果 Mac mini、谷歌 Pixel 手机与微软 Surface 电脑，自动去重并过滤键盘/保护壳等配件，展示成色、配置、满减券与官方验质检详情。',
+    note: '所有在售记录均按当前所选币种（人民币 / 港币 / 欧元）实时升序排列；点击任意条目可展开 product_detail 拉取的官方验质检项、瑕疵明细、服务权益与转转直达链接。云端每日 05:05 巡检优先直连，若境外出口受限则自动回退中国住宅代理。',
+    footnote: '商品为转转平台官方验/二手优品实时在售库存，标价为人民币标价（部分支持满减券，已标出券后参考价）。点击「购买 ↗」直接跳转转转商品页；切换顶部分类可开启对应芯片/机型、内存/容量与成色动态下拉筛选。',
+    plans: Object.freeze([]),
+    filters: Object.freeze([
+      { key: 'all', label: '全部（Mac mini + Pixel + Surface）' },
+      { key: 'mac_mini', label: '💻 Mac mini' },
+      { key: 'pixel', label: '📱 Pixel 手机' },
+      { key: 'surface', label: '🖥️ 微软 Surface' },
+    ]),
+  }),
 });
 
 export const DISPLAY_CURRENCIES = Object.freeze({
@@ -340,6 +358,9 @@ export const state = {
   surfaceStorage: '',
   pixelModel: '',
   pixelStorage: '',
+  zzPrimary: '',
+  zzSecondary: '',
+  zzCondition: '',
   comboPage: 1,
   comboPageSize: 100,
   verifiedOnly: false,
@@ -366,6 +387,7 @@ export function safeSourceUrl(value) {
 
 export function productFromHash(hash = typeof location !== 'undefined' ? location.hash : '') {
   const h = String(hash || '').toLowerCase();
+  if (h.includes('zhuanzhuan') || h === '#zz') return 'zhuanzhuan_mcp';
   if (h.includes('surface')) return 'surface_refurbished';
   if (h.includes('pixel')) return 'pixel_refurbished';
   if (h.includes('refurb') || h.includes('mac-mini') || h.includes('macmini')) return 'apple_refurbished';
@@ -407,8 +429,74 @@ export function isPixelRefurbishedProduct(productKey) {
   return PRODUCT_CONFIG[productKey]?.mode === 'pixel_refurbished';
 }
 
+export function isZhuanzhuanProduct(productKey) {
+  return PRODUCT_CONFIG[productKey]?.mode === 'zhuanzhuan_mcp';
+}
+
 export function isAnyRefurbishedProduct(productKey) {
-  return isRefurbishedProduct(productKey) || isSurfaceRefurbishedProduct(productKey) || isPixelRefurbishedProduct(productKey);
+  return (
+    isRefurbishedProduct(productKey) ||
+    isSurfaceRefurbishedProduct(productKey) ||
+    isPixelRefurbishedProduct(productKey) ||
+    isZhuanzhuanProduct(productKey)
+  );
+}
+
+export function getZhuanzhuanSpecOptions(prod, categoryKey = 'all') {
+  const primaries = new Set();
+  const secondaries = new Set();
+  const conditions = new Set();
+  for (const item of prod?.items || []) {
+    if (categoryKey && categoryKey !== 'all' && item.category !== categoryKey) continue;
+    if (categoryKey === 'mac_mini') {
+      if (item.chip) primaries.add(item.chip);
+      if (item.memory) secondaries.add(item.memory);
+    } else if (categoryKey === 'pixel') {
+      if (item.modelLabel) primaries.add(item.modelLabel);
+      if (item.storage) secondaries.add(item.storage);
+    } else if (categoryKey === 'surface') {
+      if (item.modelLabel) primaries.add(item.modelLabel);
+      if (item.memory) secondaries.add(item.memory);
+    }
+    if (item.conditionGroup) conditions.add(item.conditionGroup);
+  }
+  const condRank = { '99新': 0, '95新': 1, '9成新': 2, '8成新': 3, '7成新': 4 };
+  return {
+    primaries: [...primaries].sort((a, b) => a.localeCompare(b)),
+    secondaries: [...secondaries].sort((a, b) => parseSpecSizeGb(a) - parseSpecSizeGb(b)),
+    conditions: [...conditions].sort((a, b) => (condRank[a] ?? 9) - (condRank[b] ?? 9) || a.localeCompare(b)),
+  };
+}
+
+export function filterZhuanzhuanItems(
+  prod,
+  categoryKey = 'all',
+  fx = state.fx,
+  targetCurrency = state.displayCurrency,
+  specFilter = {},
+) {
+  const pVal = String(specFilter?.primary || '').trim();
+  const sVal = String(specFilter?.secondary || '').trim();
+  const cVal = String(specFilter?.condition || '').trim();
+  const items = (prod?.items || []).filter((it) => {
+    if (categoryKey && categoryKey !== 'all' && it.category !== categoryKey) return false;
+    if (categoryKey === 'mac_mini') {
+      if (pVal && it.chip !== pVal) return false;
+      if (sVal && it.memory !== sVal) return false;
+    } else if (categoryKey === 'pixel') {
+      if (pVal && it.modelLabel !== pVal) return false;
+      if (sVal && it.storage !== sVal) return false;
+    } else if (categoryKey === 'surface') {
+      if (pVal && it.modelLabel !== pVal) return false;
+      if (sVal && it.memory !== sVal) return false;
+    }
+    if (cVal && it.conditionGroup !== cVal) return false;
+    return true;
+  });
+  return {
+    items: sortRefurbishedItemsAscending(items, fx, targetCurrency),
+    hasSpecFilter: Boolean(pVal || sVal || cVal),
+  };
 }
 
 export function getSurfaceRefurbishedSpecOptions(prod, filterKey = 'all') {
@@ -666,7 +754,8 @@ export function buildColumns(productKey, filterKey = 'all') {
     cfg.mode === 'gift_cards' ||
     cfg.mode === 'apple_refurbished' ||
     cfg.mode === 'surface_refurbished' ||
-    cfg.mode === 'pixel_refurbished'
+    cfg.mode === 'pixel_refurbished' ||
+    cfg.mode === 'zhuanzhuan_mcp'
   ) return [];
   const groupFilters = new Set(['personal', 'team', 'monthly', 'annual', 'standard', 'large', 'standalone', 'discount', 'family', 'premier']);
   const cols = [];
@@ -1358,7 +1447,8 @@ function renderHeaderAndStats(prod) {
   const isRefurb = isRefurbishedProduct(state.activeProduct);
   const isSurface = isSurfaceRefurbishedProduct(state.activeProduct);
   const isPixel = isPixelRefurbishedProduct(state.activeProduct);
-  const isAnyRefurb = isRefurb || isSurface || isPixel;
+  const isZz = isZhuanzhuanProduct(state.activeProduct);
+  const isAnyRefurb = isRefurb || isSurface || isPixel || isZz;
 
   const comboCopy = isCombo ? formatAppleComboCopy(prod?.comboIndex) : null;
   const eyebrowEl = document.getElementById('heroEyebrow');
@@ -1401,7 +1491,9 @@ function renderHeaderAndStats(prod) {
   if (suspectOnlyLabel) suspectOnlyLabel.hidden = hideSuspectUi;
   const candidateLabel = document.querySelector('#candidateStatItem span');
   if (candidateLabel) {
-    candidateLabel.textContent = isSurface
+    candidateLabel.textContent = isZz
+      ? '转转在售总数'
+      : isSurface
       ? '收录全部配置'
       : isPixel
       ? '收录全部 SKU'
@@ -1415,7 +1507,9 @@ function renderHeaderAndStats(prod) {
   }
   const validStatLabel = document.getElementById('validStatLabel');
   if (validStatLabel) {
-    validStatLabel.textContent = isSurface
+    validStatLabel.textContent = isZz
+      ? '含官方验质检详情'
+      : isSurface
       ? '当前有货配置'
       : isPixel
       ? '当前有货 SKU'
@@ -1438,6 +1532,7 @@ function renderHeaderAndStats(prod) {
   const showRefurbSpecFilters =
     isSurface ||
     isPixel ||
+    (isZz && state.tierFilter !== 'all') ||
     (isRefurb && (state.tierFilter === 'mac_mini' || state.tierFilter === 'iphone_jp'));
   const refurbSpecFilters = document.getElementById('refurbSpecFilters');
   if (refurbSpecFilters) {
@@ -1445,7 +1540,7 @@ function renderHeaderAndStats(prod) {
   }
   const refurbTertiaryField = document.getElementById('refurbTertiaryField');
   if (refurbTertiaryField) {
-    refurbTertiaryField.hidden = !isSurface;
+    refurbTertiaryField.hidden = !(isSurface || (isZz && state.tierFilter !== 'all'));
   }
   const searchInput = document.getElementById('searchInput');
   if (searchInput) {
@@ -1461,7 +1556,9 @@ function renderHeaderAndStats(prod) {
   if (footnoteEl) footnoteEl.textContent = comboCopy ? comboCopy.footnote : (cfg.footnote || DEFAULT_FOOTNOTE);
   const minTitleEl = document.getElementById('minimumTitle');
   if (minTitleEl) {
-    minTitleEl.textContent = isSurface
+    minTitleEl.textContent = isZz
+      ? '转转在售最低价看板（Mac mini / Pixel / Surface）'
+      : isSurface
       ? 'Surface 官翻最低价看板（个人 / 商用）'
       : isPixel
       ? 'Pixel 官翻最低价看板（美区 / 日区）'
@@ -1475,7 +1572,9 @@ function renderHeaderAndStats(prod) {
   }
   const tableTitleEl = document.getElementById('tableTitle');
   if (tableTitleEl) {
-    tableTitleEl.textContent = isSurface
+    tableTitleEl.textContent = isZz
+      ? '转转在售 Mac mini / Pixel 手机 / 微软 Surface 升序列表'
+      : isSurface
       ? 'Microsoft Surface 美区官翻全系配置升序列表'
       : isPixel
       ? 'Google Pixel 美 / 日官方认证翻新全系 SKU 升序列表'
@@ -1510,7 +1609,14 @@ function renderHeaderAndStats(prod) {
   let totalPlans = 0;
   let maxTiers = 0;
 
-  if (isSurface) {
+  if (isZz) {
+    const s = prod?.summary || {};
+    const allItems = prod?.items || [];
+    document.getElementById('candidateCount').textContent = String(s.totalItems ?? allItems.length);
+    document.getElementById('validCount').textContent = String(s.detailLoadedCount ?? allItems.filter((it) => it.detailLoaded).length);
+    document.getElementById('suspectCount').textContent = '0';
+    document.getElementById('historyRetainedCount').textContent = '0';
+  } else if (isSurface) {
     const s = prod?.summary || {};
     const allItems = prod?.items || [];
     document.getElementById('candidateCount').textContent = String(s.totalItems ?? allItems.length);
@@ -1621,6 +1727,9 @@ function renderHeaderAndStats(prod) {
   } else if (cfg.key === 'x_subscription' && prod?.cookieStatus === 'expired_or_missing') {
     guardNotice.innerHTML = `<span>云端会话 Secret（<code>X_SUBSCRIPTION_COOKIES_JSON</code>）当前未配置或已过期，页面已自动保留最近一次核验价格。更新 GitHub Secret 后下次刷新即可恢复同步。</span>`;
     guardNotice.hidden = false;
+  } else if (cfg.key === 'zhuanzhuan_mcp' && prod?.tokenStatus && prod.tokenStatus !== 'ok') {
+    guardNotice.innerHTML = `<span>转转 MCP 凭证（<code>ZHUANZHUAN_MCP_TOKEN</code>）或连接状态异常（${escapeHTML(prod.statusReason || prod.tokenStatus)}），当前展示最近一次成功采集的在售快照。</span>`;
+    guardNotice.hidden = false;
   } else {
     guardNotice.hidden = true;
   }
@@ -1634,6 +1743,7 @@ function renderFilterPills() {
   const isRefurb = isRefurbishedProduct(state.activeProduct);
   const isSurface = isSurfaceRefurbishedProduct(state.activeProduct);
   const isPixel = isPixelRefurbishedProduct(state.activeProduct);
+  const isZz = isZhuanzhuanProduct(state.activeProduct);
   const host = document.getElementById('tierFilters');
   host.innerHTML = cfg.filters
     .map((f) => `<button type="button" class="tier-pill ${state.tierFilter === f.key ? 'active' : ''}" data-filter="${f.key}">${escapeHTML(f.label)}</button>`)
@@ -1661,6 +1771,12 @@ function renderFilterPills() {
       } else if (isPixel) {
         state.pixelModel = '';
         state.pixelStorage = '';
+        const scrollBox = document.getElementById('priceTableScroll');
+        if (scrollBox) scrollBox.scrollLeft = 0;
+      } else if (isZz) {
+        state.zzPrimary = '';
+        state.zzSecondary = '';
+        state.zzCondition = '';
         const scrollBox = document.getElementById('priceTableScroll');
         if (scrollBox) scrollBox.scrollLeft = 0;
       } else if (isDynamic) {
@@ -3270,6 +3386,274 @@ function renderPixelRefurbishedView(prod) {
   if (typeof requestAnimationFrame === 'function') requestAnimationFrame(syncScrollAssist);
 }
 
+function zzSpecsList(item) {
+  const specs = [];
+  if (item.chip) specs.push(item.chip);
+  if (item.memory) specs.push(item.memory);
+  if (item.storage) specs.push(item.storage);
+  if (item.screen) specs.push(item.screen);
+  if (item.battery) specs.push(`电池 ${item.battery}`);
+  if (item.channel) specs.push(item.channel);
+  if (item.color) specs.push(item.color);
+  return specs;
+}
+
+function openZhuanzhuanDetailDialog(item) {
+  if (!item) return;
+  const dialog = document.getElementById('priceDetails');
+  document.getElementById('detailTitle').textContent =
+    `转转在售 · ${item.categoryLabel} · ${item.modelLabel}${item.condition ? ` (${item.condition})` : ''}`;
+
+  const valActive = convertedAmountFromPrice(item.amount, item.currency, state.fx, state.displayCurrency);
+  const valCny = convertedAmountFromPrice(item.amount, item.currency, state.fx, 'CNY');
+  const valHkd = convertedAmountFromPrice(item.amount, item.currency, state.fx, 'HKD');
+  const valEur = convertedAmountFromPrice(item.amount, item.currency, state.fx, 'EUR');
+  const safeUrl = safeSourceUrl(item.productUrl);
+  const srcLink = safeUrl
+    ? `<a href="${escapeHTML(safeUrl)}" target="_blank" rel="noopener noreferrer">${escapeHTML(safeUrl)} ↗</a>`
+    : '—';
+
+  const specEntries = Object.entries(item.specs || {});
+  const specsHtml = specEntries.length
+    ? `<div class="evidence-section"><h3>product_detail 硬件规格参数</h3><ul class="candidate-list">${specEntries
+        .map(([k, v]) => `<li><strong>${escapeHTML(k)}</strong>：${escapeHTML(v)}</li>`)
+        .join('')}</ul></div>`
+    : '';
+
+  const inspections = item.inspections || [];
+  const inspHtml = inspections.length
+    ? `<div class="evidence-section"><h3>官方验质检报告（通过 ${item.inspectionSummary?.passedCount ?? 0} 项 · 瑕疵 ${item.inspectionSummary?.defectCount ?? 0} 项）</h3><ul class="candidate-list">${inspections
+        .map(
+          (ins) =>
+            `<li><strong>${escapeHTML(ins.name)}</strong>：通过 ${ins.passedCount} 项，瑕疵 ${ins.defectCount} 项${
+              ins.defects?.length ? `<br>明细：${escapeHTML(ins.defects.join('；'))}` : ''
+            }</li>`,
+        )
+        .join('')}</ul></div>`
+    : '';
+
+  const promoNote = item.promotion
+    ? ` · 优惠：${escapeHTML(item.promotion)}${item.promoPrice ? `（券后约 ¥${item.promoPrice.toLocaleString('en-US')}）` : ''}`
+    : '';
+
+  document.getElementById('detailBody').innerHTML = `
+    <div class="detail-price">${escapeHTML(formatMoney(item.amount, item.currency))}</div>
+    <div class="detail-eur">${escapeHTML(formatOneTimeConverted(valActive))}（成色 ${escapeHTML(item.condition || '—')}${promoNote}）</div>
+    <div class="detail-reason">${escapeHTML(item.title || item.modelLabel)}</div>
+    <dl class="detail-grid">
+      <dt>商品 ID</dt><dd>${escapeHTML(item.infoId || '—')}</dd>
+      <dt>核心配置</dt><dd>${escapeHTML(zzSpecsList(item).join(' · ') || '—')}</dd>
+      ${item.benefits?.length ? `<dt>平台权益</dt><dd>${escapeHTML(item.benefits.join(' · '))}</dd>` : ''}
+      <dt>三币种参考</dt><dd>${escapeHTML(formatOneTimeConverted(valCny, 'CNY'))} ｜ ${escapeHTML(formatOneTimeConverted(valHkd, 'HKD'))} ｜ ${escapeHTML(formatOneTimeConverted(valEur, 'EUR'))}</dd>
+      <dt>采集时间</dt><dd>${escapeHTML(formatTime(item.observedAt))}</dd>
+      <dt>转转直达</dt><dd>${srcLink}</dd>
+    </dl>
+    ${inspHtml}
+    ${specsHtml}
+    ${item.disclaimer ? `<p class="table-footnote">${escapeHTML(item.disclaimer)}</p>` : ''}
+  `;
+  dialog.showModal();
+}
+
+function renderZhuanzhuanView(prod) {
+  const curMeta = displayCurrencyMeta(state.displayCurrency);
+  const grid = document.getElementById('minimumGrid');
+  const table = document.getElementById('priceTable');
+  const thead = document.getElementById('tableHead');
+  const tbody = document.getElementById('tableBody');
+  const jumpsHost = document.getElementById('tierJumpPills');
+  const excludedPanel = document.getElementById('excludedPanel');
+
+  const allItems = prod?.items || [];
+  const miniBest = sortRefurbishedItemsAscending(allItems.filter((it) => it.category === 'mac_mini'), state.fx, state.displayCurrency)[0] || null;
+  const pixelBest = sortRefurbishedItemsAscending(allItems.filter((it) => it.category === 'pixel'), state.fx, state.displayCurrency)[0] || null;
+  const surfaceBest = sortRefurbishedItemsAscending(allItems.filter((it) => it.category === 'surface'), state.fx, state.displayCurrency)[0] || null;
+
+  grid.classList.remove('cols-5', 'cols-2');
+  grid.classList.add('cols-3');
+  const cardHtml = (label, entry, emptyText, tone, cardKey) => {
+    if (!entry) {
+      return `<div class="minimum-card ${tone}"><div class="card-heading"><span>${escapeHTML(label)}</span><span class="source-label">转转 MCP</span></div><div class="empty-minimum">${escapeHTML(emptyText)}</div></div>`;
+    }
+    const { item, converted } = entry;
+    const specLine = zzSpecsList(item).slice(0, 3).join(' · ');
+    return `<button type="button" class="minimum-card ${tone}" data-zz-best="${escapeHTML(cardKey)}">
+      <div class="card-heading"><span>${escapeHTML(label)}</span><span class="source-label">成色 ${escapeHTML(item.condition || '—')}</span></div>
+      <div class="minimum-country">${escapeHTML(item.modelLabel)}</div>
+      <div class="minimum-local">${escapeHTML(formatMoney(item.amount, item.currency))}</div>
+      <div class="minimum-eur">${escapeHTML(formatOneTimeConverted(converted))}${item.promotion ? ` · ${escapeHTML(item.promotion)}` : ''}</div>
+      ${specLine ? `<div class="refurb-specs-card">${escapeHTML(specLine)}</div>` : ''}
+    </button>`;
+  };
+  grid.innerHTML =
+    cardHtml('💻 转转 Mac mini 最低', miniBest, '当前暂无在售 Mac mini', '', 'mac_mini') +
+    cardHtml('📱 转转 Pixel 最低', pixelBest, '当前暂无在售 Pixel', 'teal', 'pixel') +
+    cardHtml('🖥️ 转转 Surface 最低', surfaceBest, '当前暂无在售 Surface', 'purple', 'surface');
+  grid.querySelectorAll('[data-zz-best]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const target =
+        btn.dataset.zzBest === 'mac_mini'
+          ? miniBest?.item
+          : btn.dataset.zzBest === 'pixel'
+          ? pixelBest?.item
+          : surfaceBest?.item;
+      if (target) openZhuanzhuanDetailDialog(target);
+    });
+  });
+  const s = prod?.summary || {};
+  document.getElementById('minimumSubtle').textContent =
+    `Mac mini ${s.macMiniCount ?? 0} / Pixel ${s.pixelCount ?? 0} / Surface ${s.surfaceCount ?? 0} · 点击卡片查看质检与链接`;
+
+  if (state.tierFilter !== 'all') {
+    const opts = getZhuanzhuanSpecOptions(prod, state.tierFilter);
+    if (state.zzPrimary && !opts.primaries.includes(state.zzPrimary)) state.zzPrimary = '';
+    if (state.zzSecondary && !opts.secondaries.includes(state.zzSecondary)) state.zzSecondary = '';
+    if (state.zzCondition && !opts.conditions.includes(state.zzCondition)) state.zzCondition = '';
+    const primaryLabel = document.getElementById('refurbPrimaryLabel');
+    const secondaryLabel = document.getElementById('refurbSecondaryLabel');
+    const tertiaryLabel = document.getElementById('refurbTertiaryLabel');
+    const chipSel = document.getElementById('refurbChipSelect');
+    const memSel = document.getElementById('refurbMemorySelect');
+    const storSel = document.getElementById('refurbStorageSelect');
+    const pName = state.tierFilter === 'mac_mini' ? '芯片' : '机型';
+    const sName = state.tierFilter === 'pixel' ? '容量' : '内存';
+    if (primaryLabel) primaryLabel.textContent = pName;
+    if (secondaryLabel) secondaryLabel.textContent = sName;
+    if (tertiaryLabel) tertiaryLabel.textContent = '成色';
+    if (chipSel) {
+      chipSel.innerHTML = `<option value="">全部${pName}</option>` + opts.primaries.map((v) => `<option value="${escapeHTML(v)}">${escapeHTML(v)}</option>`).join('');
+      chipSel.value = state.zzPrimary;
+    }
+    if (memSel) {
+      memSel.innerHTML = `<option value="">全部${sName}</option>` + opts.secondaries.map((v) => `<option value="${escapeHTML(v)}">${escapeHTML(v)}</option>`).join('');
+      memSel.value = state.zzSecondary;
+    }
+    if (storSel) {
+      storSel.innerHTML = `<option value="">全部成色</option>` + opts.conditions.map((v) => `<option value="${escapeHTML(v)}">${escapeHTML(v)}</option>`).join('');
+      storSel.value = state.zzCondition;
+    }
+  }
+
+  const filtered = filterZhuanzhuanItems(
+    prod,
+    state.tierFilter,
+    state.fx,
+    state.displayCurrency,
+    state.tierFilter === 'all'
+      ? {}
+      : { primary: state.zzPrimary, secondary: state.zzSecondary, condition: state.zzCondition },
+  );
+  const itemMap = new Map();
+
+  table.className = 'refurb-table';
+  thead.innerHTML = `
+    <tr class="disney-head">
+      <th scope="col" class="rank-head">#</th>
+      <th scope="col" class="refurb-cat-head">品类</th>
+      <th scope="col" class="refurb-region-head">成色</th>
+      <th scope="col" class="refurb-model-head">在售机型与质检配置</th>
+      <th scope="col" class="refurb-num-head refurb-local-head">转转标价</th>
+      <th scope="col" class="refurb-num-head refurb-conv-head">折合${escapeHTML(curMeta.label)} ↑</th>
+      <th scope="col" class="refurb-num-head refurb-link-head">转转直达</th>
+    </tr>
+  `;
+  if (jumpsHost) jumpsHost.innerHTML = '';
+
+  const renderRows = (list) =>
+    list
+      .map(({ item, converted }, idx) => {
+        itemMap.set(item.id, item);
+        const safeUrl = safeSourceUrl(item.productUrl);
+        const specs = zzSpecsList(item);
+        const catBadge =
+          item.category === 'mac_mini'
+            ? '<span class="refurb-cat-badge mini">Mac mini</span>'
+            : item.category === 'pixel'
+            ? '<span class="refurb-cat-badge zz-pixel">Pixel</span>'
+            : '<span class="refurb-cat-badge zz-surface">Surface</span>';
+        const condBadge = `<span class="refurb-cat-badge zz-cond">${escapeHTML(item.condition || '—')}</span>`;
+        const condInline = item.condition
+          ? `<span class="refurb-cat-badge zz-cond refurb-stock-inline">${escapeHTML(item.condition)}</span>`
+          : '';
+        const promoChip = item.promotion
+          ? `<span class="refurb-spec-chip refurb-promo-chip">${escapeHTML(item.promotion)}${item.promoPrice ? `→¥${item.promoPrice}` : ''}</span>`
+          : '';
+        const inspChip =
+          item.detailLoaded && item.inspectionSummary
+            ? `<span class="refurb-spec-chip">验机 ${item.inspectionSummary.passedCount}通/${item.inspectionSummary.defectCount}瑕</span>`
+            : '';
+        const buyHtml = safeUrl
+          ? `<a class="refurb-buy-link" href="${escapeHTML(safeUrl)}" target="_blank" rel="noopener noreferrer">购买 ↗</a>`
+          : '—';
+        const mobileBuyHtml = safeUrl
+          ? `<a class="refurb-mobile-buy" href="${escapeHTML(safeUrl)}" target="_blank" rel="noopener noreferrer">购买 ↗</a>`
+          : '';
+        const localText = formatMoney(item.amount, item.currency);
+        const promoSub = item.promoPrice ? `<div class="refurb-promo-sub">券后约 ¥${item.promoPrice.toLocaleString('en-US')}</div>` : '';
+        return `<tr>
+          <td class="rank-cell">${idx + 1}</td>
+          <td class="refurb-cat-cell">${catBadge}</td>
+          <td class="refurb-region-cell">${condBadge}</td>
+          <td class="refurb-model-cell">
+            <button type="button" class="refurb-model-btn" data-zz-id="${escapeHTML(item.id)}">
+              <div class="refurb-model-title"><span class="refurb-mobile-region">${escapeHTML(item.categoryLabel)} · </span>${escapeHTML(item.modelLabel)}${condInline}</div>
+              <div class="refurb-specs">${promoChip}${specs.map((sp) => `<span class="refurb-spec-chip">${escapeHTML(sp)}</span>`).join('')}${inspChip}</div>
+            </button>
+          </td>
+          <td class="refurb-num-cell refurb-local-cell">${escapeHTML(localText)}${promoSub}</td>
+          <td class="refurb-num-cell sorted">
+            <div class="refurb-conv-price">${escapeHTML(formatOneTimeConverted(converted))}</div>
+            <div class="refurb-mobile-local">${escapeHTML(localText)}${item.promoPrice ? ` · 券后¥${item.promoPrice}` : ''}</div>
+            ${mobileBuyHtml}
+          </td>
+          <td class="refurb-link-cell">${buyHtml}</td>
+        </tr>`;
+      })
+      .join('');
+
+  if (!filtered.items.length) {
+    tbody.innerHTML = `<tr class="empty-table"><td colspan="7">没有符合当前筛选条件的转转在售设备。</td></tr>`;
+  } else if (state.tierFilter === 'all') {
+    const chunks = [];
+    for (const [ck, title] of [
+      ['mac_mini', '💻 Mac mini'],
+      ['pixel', '📱 Pixel 手机'],
+      ['surface', '🖥️ 微软 Surface'],
+    ]) {
+      const sub = filtered.items.filter((x) => x.item.category === ck);
+      chunks.push(`<tr class="refurb-section-row"><td colspan="7">${title}（升序 · 共 ${sub.length} 台在售）</td></tr>`);
+      if (sub.length) {
+        chunks.push(renderRows(sub));
+      } else {
+        chunks.push(`<tr class="empty-table"><td colspan="7">当前暂无在售 ${title}。</td></tr>`);
+      }
+    }
+    tbody.innerHTML = chunks.join('');
+  } else {
+    tbody.innerHTML = renderRows(filtered.items);
+  }
+
+  tbody.querySelectorAll('.refurb-model-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const it = itemMap.get(btn.dataset.zzId);
+      if (it) openZhuanzhuanDetailDialog(it);
+    });
+  });
+
+  const specParts = [];
+  if (state.tierFilter !== 'all') {
+    if (state.zzPrimary) specParts.push(state.zzPrimary);
+    if (state.zzSecondary) specParts.push(state.zzSecondary);
+    if (state.zzCondition) specParts.push(state.zzCondition);
+  }
+  const specHint = specParts.length ? ` · 已筛选：${specParts.join(' / ')}` : '';
+  document.getElementById('tableStats').textContent =
+    `当前显示 ${filtered.items.length} 台转转在售设备（点击任意条目查看 product_detail 质检明细${specHint} · 按${curMeta.label}升序）`;
+
+  if (excludedPanel) excludedPanel.hidden = true;
+  if (typeof requestAnimationFrame === 'function') requestAnimationFrame(syncScrollAssist);
+}
+
 function renderAppleGiftCardsTable(prod) {
   const table = document.getElementById('priceTable');
   const thead = document.getElementById('tableHead');
@@ -3406,7 +3790,7 @@ function renderAdminBody() {
   }
 
   const secrets = state.admin.status?.proxySecrets || {};
-  const secretPills = ['IPROYAL_PROXY_USER', 'IPROYAL_PROXY_PASS', 'IPROYAL_PROXY_ENDPOINT', 'X_SUBSCRIPTION_COOKIES_JSON'].map((name) => {
+  const secretPills = ['IPROYAL_PROXY_USER', 'IPROYAL_PROXY_PASS', 'IPROYAL_PROXY_ENDPOINT', 'X_SUBSCRIPTION_COOKIES_JSON', 'ZHUANZHUAN_MCP_TOKEN'].map((name) => {
     const info = secrets[name] || {};
     return `<span class="secret-pill ${info.configured ? 'ok' : 'missing'}">${info.configured ? '✓' : '!'} ${escapeHTML(name)}${info.updatedAt ? ` (${escapeHTML(formatDateOnly(info.updatedAt))})` : ''}</span>`;
   }).join('');
@@ -3447,6 +3831,7 @@ function renderAdminBody() {
             <option value="apple_refurbished">仅苹果官翻（Mac mini 6 地 + 日区 iPhone，零代理）</option>
             <option value="surface_refurbished">仅 Microsoft Surface 官翻（美区全系，零代理）</option>
             <option value="pixel_refurbished">仅 Google Pixel 官翻（美 / 日，零代理）</option>
+            <option value="zhuanzhuan_mcp">仅转转在售（Mac mini / Pixel / Surface，MCP）</option>
           </select>
         </label>
         <label class="form-field">渠道范围
@@ -3579,11 +3964,14 @@ function renderAll() {
   const isRefurb = isRefurbishedProduct(state.activeProduct);
   const isSurface = isSurfaceRefurbishedProduct(state.activeProduct);
   const isPixel = isPixelRefurbishedProduct(state.activeProduct);
+  const isZz = isZhuanzhuanProduct(state.activeProduct);
   const pager = document.getElementById('comboPager');
   if (pager && !isCombo) pager.hidden = true;
   renderHeaderAndStats(prod);
   renderFilterPills();
-  if (isSurface) {
+  if (isZz) {
+    renderZhuanzhuanView(prod);
+  } else if (isSurface) {
     renderSurfaceRefurbishedView(prod);
   } else if (isPixel) {
     renderPixelRefurbishedView(prod);
@@ -3683,7 +4071,9 @@ async function boot() {
       const scrollBox = document.getElementById('priceTableScroll');
       if (scrollBox) scrollBox.scrollLeft = 0;
       const nextHash =
-        next === 'surface_refurbished'
+        next === 'zhuanzhuan_mcp'
+          ? '#zhuanzhuan'
+          : next === 'surface_refurbished'
           ? '#surface-refurbished'
           : next === 'pixel_refurbished'
           ? '#pixel-refurbished'
@@ -3752,7 +4142,9 @@ async function boot() {
     renderAll();
   });
   document.getElementById('refurbChipSelect')?.addEventListener('change', (ev) => {
-    if (isSurfaceRefurbishedProduct(state.activeProduct)) {
+    if (isZhuanzhuanProduct(state.activeProduct)) {
+      state.zzPrimary = ev.target.value;
+    } else if (isSurfaceRefurbishedProduct(state.activeProduct)) {
       state.surfaceModel = ev.target.value;
     } else if (isPixelRefurbishedProduct(state.activeProduct)) {
       state.pixelModel = ev.target.value;
@@ -3764,7 +4156,9 @@ async function boot() {
     renderAll();
   });
   document.getElementById('refurbMemorySelect')?.addEventListener('change', (ev) => {
-    if (isSurfaceRefurbishedProduct(state.activeProduct)) {
+    if (isZhuanzhuanProduct(state.activeProduct)) {
+      state.zzSecondary = ev.target.value;
+    } else if (isSurfaceRefurbishedProduct(state.activeProduct)) {
       state.surfaceMemory = ev.target.value;
     } else if (isPixelRefurbishedProduct(state.activeProduct)) {
       state.pixelStorage = ev.target.value;
@@ -3776,7 +4170,9 @@ async function boot() {
     renderAll();
   });
   document.getElementById('refurbStorageSelect')?.addEventListener('change', (ev) => {
-    if (isSurfaceRefurbishedProduct(state.activeProduct)) {
+    if (isZhuanzhuanProduct(state.activeProduct)) {
+      state.zzCondition = ev.target.value;
+    } else if (isSurfaceRefurbishedProduct(state.activeProduct)) {
       state.surfaceStorage = ev.target.value;
     }
     renderAll();

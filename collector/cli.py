@@ -22,6 +22,7 @@ from collector import (
     pixel_refurbished,
     surface_refurbished,
     x_subscription_direct,
+    zhuanzhuan_mcp,
 )
 from collector.common import (
     DATA_DIR,
@@ -66,6 +67,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
             "apple_refurbished",
             "surface_refurbished",
             "pixel_refurbished",
+            "zhuanzhuan_mcp",
         ),
         default="all",
     )
@@ -93,13 +95,15 @@ def run_collection(args: argparse.Namespace) -> int:
         raise SystemExit("Missing public/data/published.json. Run python3 -m collector.migrate_existing first.")
 
     secrets_tuple: tuple[str, ...] = ()
-    proxy_cfg = None
+    proxy_cfg = proxy_config_from_env()
     needs_proxy = args.scope in {"web", "all"} and args.product in {"all", "chatgpt", "google_ultra"}
-    if needs_proxy:
-        proxy_cfg = proxy_config_from_env()
-        if not proxy_cfg:
-            raise SystemExit("Missing IPROYAL_PROXY_USER / IPROYAL_PROXY_PASS / IPROYAL_PROXY_ENDPOINT for web refresh.")
+    if needs_proxy and not proxy_cfg:
+        raise SystemExit("Missing IPROYAL_PROXY_USER / IPROYAL_PROXY_PASS / IPROYAL_PROXY_ENDPOINT for web refresh.")
+    if proxy_cfg:
         secrets_tuple = (proxy_cfg["proxyUser"], proxy_cfg["proxyPass"], proxy_cfg["proxyEndpoint"])
+    zz_token = zhuanzhuan_mcp.load_mcp_token()
+    if zz_token:
+        secrets_tuple = secrets_tuple + (zz_token,)
 
     log_lock = threading.Lock()
 
@@ -117,7 +121,7 @@ def run_collection(args: argparse.Namespace) -> int:
         "chatgpt": copy.deepcopy(existing["products"]["chatgpt"]),
         "google_ultra": copy.deepcopy(existing["products"]["google_ultra"]),
     }
-    for extra_key in ("claude", "disney_plus", "netflix", "hbo_max", "x_subscription", "icloud_plus", "apple_music", "apple_one", "apple_gift_cards", "apple_refurbished", "surface_refurbished", "pixel_refurbished"):
+    for extra_key in ("claude", "disney_plus", "netflix", "hbo_max", "x_subscription", "icloud_plus", "apple_music", "apple_one", "apple_gift_cards", "apple_refurbished", "surface_refurbished", "pixel_refurbished", "zhuanzhuan_mcp"):
         if isinstance(existing["products"].get(extra_key), dict):
             products_out[extra_key] = copy.deepcopy(existing["products"][extra_key])
 
@@ -132,6 +136,7 @@ def run_collection(args: argparse.Namespace) -> int:
     do_refurbished = args.product in {"all", "apple_refurbished"}
     do_surface_refurb = args.product in {"all", "surface_refurbished"}
     do_pixel_refurb = args.product in {"all", "pixel_refurbished"}
+    do_zhuanzhuan = args.product in {"all", "zhuanzhuan_mcp"}
     selected_apple_services: set[str] = set()
     if args.product in {"all", "apple_services"}:
         selected_apple_services = {"icloud_plus", "apple_music", "apple_one"}
@@ -423,6 +428,15 @@ def run_collection(args: argparse.Namespace) -> int:
             emit=emit,
         )
 
+    # Zhuanzhuan MCP live listings (Mac mini, Pixel, Surface; direct first with optional CN IP fallback)
+    if do_zhuanzhuan:
+        products_out["zhuanzhuan_mcp"] = zhuanzhuan_mcp.collect_all(
+            existing=products_out.get("zhuanzhuan_mcp"),
+            workers=max(1, min(6, args.workers)),
+            allow_preserve_on_auth_error=(args.product == "all"),
+            emit=emit,
+        )
+
     ledger = load_ledger(LEDGER_PATH)
     overrides = load_overrides(OVERRIDES_PATH)
     update_ledger_for = set()
@@ -452,6 +466,7 @@ def run_collection(args: argparse.Namespace) -> int:
     rf_summary = (snapshot["products"].get("apple_refurbished") or {}).get("summary") or {}
     sr_summary = (snapshot["products"].get("surface_refurbished") or {}).get("summary") or {}
     px_summary = (snapshot["products"].get("pixel_refurbished") or {}).get("summary") or {}
+    zz_summary = (snapshot["products"].get("zhuanzhuan_mcp") or {}).get("summary") or {}
     emit(
         f"发布完成：ChatGPT 有效 {snapshot['products']['chatgpt']['summary']['validRegions']} 区，"
         f"Google Ultra 有效 {snapshot['products']['google_ultra']['summary']['validRegions']} 区，"
@@ -466,7 +481,8 @@ def run_collection(args: argparse.Namespace) -> int:
         f"苹果直售礼品卡 {gc_summary.get('validRegions', 0)} 国，"
         f"苹果官翻 Mac mini {rf_summary.get('macMiniCount', 0)} 款 / 日区 iPhone {rf_summary.get('iphoneJpCount', 0)} 款，"
         f"Surface 官翻 {sr_summary.get('totalItems', 0)} 款（有货 {sr_summary.get('inStockCount', 0)}），"
-        f"Pixel 官翻 {px_summary.get('totalItems', 0)} 款（有货 {px_summary.get('inStockCount', 0)}）"
+        f"Pixel 官翻 {px_summary.get('totalItems', 0)} 款（有货 {px_summary.get('inStockCount', 0)}），"
+        f"转转在售 {zz_summary.get('totalItems', 0)} 台"
     )
     return 0
 
