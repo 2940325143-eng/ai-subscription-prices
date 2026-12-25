@@ -636,8 +636,9 @@ test('surface_refurbished and pixel_refurbished filter and sort ascending cleanl
 
   const zzProd = {
     items: [
-      { id: 'ZZ:1', category: 'mac_mini', modelLabel: 'Mac mini M4', chip: 'M4', memory: '16 GB', conditionGroup: '95新', amount: 4488, currency: 'CNY' },
-      { id: 'ZZ:2', category: 'pixel', modelLabel: 'Pixel 9', storage: '128 GB', conditionGroup: '9成新', amount: 2928, currency: 'CNY' },
+      { id: 'ZZ:1', category: 'mac_mini', modelLabel: 'Mac mini M4', chip: 'M4', memory: '16 GB', conditionGroup: '95新', amount: 4488, promoPrice: 3988, promotion: '满3598减500', currency: 'CNY' },
+      { id: 'ZZ:1B', category: 'mac_mini', modelLabel: 'Mac mini M4', chip: 'M4', memory: '16 GB', conditionGroup: '95新', amount: 4188, currency: 'CNY' },
+      { id: 'ZZ:2', category: 'pixel', modelLabel: 'Pixel 9', storage: '128 GB', conditionGroup: '9成新', amount: 2928, promoPrice: 2688, promotion: '满2598减240', currency: 'CNY' },
       { id: 'ZZ:3', category: 'surface', modelLabel: 'Surface Laptop 7', memory: '16 GB', conditionGroup: '95新', amount: 4558, currency: 'CNY' },
     ],
   };
@@ -646,7 +647,11 @@ test('surface_refurbished and pixel_refurbished filter and sort ascending cleanl
   assert.deepEqual(zOpts.secondaries, ['16 GB']);
   assert.deepEqual(zOpts.conditions, ['95新']);
   const zAll = filterZhuanzhuanItems(zzProd, 'all', fx, 'CNY');
-  assert.deepEqual(zAll.items.map((x) => x.item.id), ['ZZ:2', 'ZZ:1', 'ZZ:3']);
+  // ZZ:1 (amount 4488, promoPrice 3988) must sort BEFORE ZZ:1B (amount 4188, no promo)
+  assert.deepEqual(zAll.items.map((x) => x.item.id), ['ZZ:2', 'ZZ:1', 'ZZ:1B', 'ZZ:3']);
+  assert.equal(zAll.items[1].effectiveAmount, 3988);
+  assert.equal(zAll.items[1].hasPromo, true);
+  assert.equal(zAll.items[1].converted, 3988);
   const zMini = filterZhuanzhuanItems(zzProd, 'mac_mini', fx, 'CNY', { primary: 'M4', condition: '95新' });
-  assert.deepEqual(zMini.items.map((x) => x.item.id), ['ZZ:1']);
+  assert.deepEqual(zMini.items.map((x) => x.item.id), ['ZZ:1', 'ZZ:1B']);
 });

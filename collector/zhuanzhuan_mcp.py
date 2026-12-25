@@ -8,16 +8,14 @@ Monitors live Zhuanzhuan listings via official Streamable HTTP MCP gateway
 
 Network & credential safety:
   - Reads `ZHUANZHUAN_MCP_TOKEN` from environment or optional gitignored `.env.local`.
-  - Tries direct connection first (zero residential proxy traffic). If direct
-    requests fail due to non-CN IP geo-blocking or network errors AND
-    `IPROYAL_PROXY_*` credentials are available, automatically falls back to an
-    IPRoyal China (`CN`) sticky residential proxy session.
+  - Strictly zero-proxy direct connection with automatic exponential-backoff retries
+    on transient network, HTTP, or `-32029` rate-limit errors (never consumes
+    residential proxy bandwidth).
   - Never logs or persists tokens/credentials; preserves previous valid snapshot
     gracefully when token is missing or expired (`HTTP 401` / `-31999`).
 """
 from __future__ import annotations
 
-from concurrent.futures import ThreadPoolExecutor
 import copy
 import json
 import math
@@ -30,8 +28,7 @@ from typing import Any
 
 from curl_cffi import requests
 
-from collector.common import ROOT, now_iso, proxy_config_from_env
-from collector import proxy_net
+from collector.common import ROOT, now_iso
 
 MCP_ENDPOINT = "https://mcp.zhuanzhuan.com/zai/zai-transfer"
 ENV_LOCAL_PATH = ROOT / ".env.local"
@@ -274,6 +271,15 @@ def compute_promo_price(price: float, promotion: str) -> float | None:
     return None
 
 
+def effective_price_cny(item: dict[str, Any]) -> float:
+    """Return post-coupon price if a lower valid promoPrice exists, else listed amount."""
+    amt = float(item.get("amount") or 0)
+    promo = item.get("promoPrice")
+    if isinstance(promo, (int, float)) and math.isfinite(promo) and 0 < float(promo) < amt:
+        return float(promo)
+    return amt
+
+
 def _extract_model_and_specs(category: str, title: str, specs: dict[str, str]) -> dict[str, str]:
     t = _clean_text(title)
     # Strip leading condition code like "95A " or "9C "
@@ -438,13 +444,10 @@ def build_item_record(
 
 
 class _McpClient:
-    """Thread-safe Streamable HTTP JSON-RPC client with optional CN proxy support."""
+    """Thread-safe direct Streamable HTTP JSON-RPC client with automatic retry/backoff (zero proxy)."""
 
-    def __init__(self, token: str, *, proxy_spec: dict | None = None, proxy_cfg: dict[str, str] | None = None):
+    def __init__(self, token: str):
         self._token = token
-        self._proxy_spec = proxy_spec
-        self._proxy_cfg = proxy_cfg
-        self._sticky = proxy_net.new_session_id() if (proxy_spec and proxy_cfg) else ""
         self._tls = threading.local()
         self._sessions: list[requests.Session] = []
         self._lock = threading.Lock()
@@ -455,79 +458,100 @@ class _McpClient:
             self._req_id += 1
             return self._req_id
 
-    def _session(self) -> requests.Session:
+    def _session(self, *, reset: bool = False) -> requests.Session:
         sess = getattr(self._tls, "session", None)
+        if reset and sess is not None:
+            try:
+                sess.close()
+            except Exception:
+                pass
+            sess = None
+            self._tls.session = None
         if sess is None:
-            if self._proxy_spec:
-                sess = proxy_net.create_session(self._proxy_spec)
-            else:
-                sess = requests.Session(impersonate="chrome", trust_env=False)
+            sess = requests.Session(impersonate="chrome", trust_env=False)
             self._tls.session = sess
             with self._lock:
                 self._sessions.append(sess)
         return sess
 
-    def _extra_kwargs(self) -> dict[str, Any]:
-        if self._proxy_spec and self._proxy_cfg:
-            return proxy_net.proxy_kwargs(self._proxy_spec, self._proxy_cfg, "CN", self._sticky, lifetime="10m")
-        return {}
-
-    def call_tool(self, name: str, arguments: dict[str, Any], *, timeout: int = 25) -> str:
+    def call_tool(
+        self,
+        name: str,
+        arguments: dict[str, Any],
+        *,
+        timeout: int = 25,
+        max_attempts: int = 4,
+    ) -> str:
         headers = {
             "Content-Type": "application/json",
             "Accept": "application/json, text/event-stream",
             "Authorization": f"Bearer {self._token}",
         }
-        payload = {
-            "jsonrpc": "2.0",
-            "id": self._next_id(),
-            "method": "tools/call",
-            "params": {"name": name, "arguments": arguments},
-        }
         last_err: Exception | None = None
-        for attempt in range(1, 3):
+        network_backoffs = (1.5, 3.5, 7.0)
+        rate_limit_backoffs = (8.0, 20.0, 45.0)
+        for attempt in range(1, max(1, int(max_attempts)) + 1):
+            payload = {
+                "jsonrpc": "2.0",
+                "id": self._next_id(),
+                "method": "tools/call",
+                "params": {"name": name, "arguments": arguments},
+            }
             try:
-                resp = self._session().post(
+                resp = self._session(reset=(attempt > 1)).post(
                     MCP_ENDPOINT,
                     headers=headers,
                     json=payload,
                     timeout=timeout,
-                    **self._extra_kwargs(),
                 )
             except Exception as err:
                 last_err = ZhuanzhuanNetworkError(type(err).__name__)
-                if attempt == 1:
-                    time.sleep(0.6)
+                if attempt < max_attempts:
+                    time.sleep(network_backoffs[min(attempt - 1, len(network_backoffs) - 1)])
                 continue
             if resp.status_code == 401:
                 raise ZhuanzhuanAuthError("HTTP 401 token invalid or expired")
-            if resp.status_code in {403, 451}:
-                raise ZhuanzhuanNetworkError(f"HTTP {resp.status_code} geo_blocked_or_forbidden")
-            if resp.status_code in {429, 502, 503, 504}:
+            if resp.status_code in {403, 429, 451, 500, 502, 503, 504}:
                 last_err = ZhuanzhuanNetworkError(f"HTTP {resp.status_code}")
-                if attempt == 1:
-                    time.sleep(1.0)
+                if attempt < max_attempts:
+                    time.sleep(network_backoffs[min(attempt - 1, len(network_backoffs) - 1)])
                 continue
             if resp.status_code != 200:
                 raise ZhuanzhuanNetworkError(f"HTTP {resp.status_code}")
             try:
                 body = resp.json()
             except ValueError as err:
-                raise ZhuanzhuanNetworkError("invalid_json") from err
+                last_err = ZhuanzhuanNetworkError("invalid_json")
+                if attempt < max_attempts:
+                    time.sleep(network_backoffs[min(attempt - 1, len(network_backoffs) - 1)])
+                    continue
+                raise last_err from err
             if isinstance(body.get("error"), dict):
                 code = body["error"].get("code")
                 if code == -31999:
                     raise ZhuanzhuanAuthError("MCP -31999 token invalid or expired")
                 if code == -32029:
                     last_err = ZhuanzhuanRateLimitError("MCP -32029 rate_limited")
-                    if attempt == 1:
-                        time.sleep(3.0)
+                    if attempt < max_attempts:
+                        retry_after = None
+                        err_data = body["error"].get("data")
+                        if isinstance(err_data, dict):
+                            try:
+                                retry_after = float(err_data.get("retry_after"))
+                            except (TypeError, ValueError):
+                                retry_after = None
+                        delay = retry_after if (retry_after and retry_after > 0) else rate_limit_backoffs[min(attempt - 1, len(rate_limit_backoffs) - 1)]
+                        time.sleep(min(delay, 60.0))
                         continue
                     raise last_err
                 raise ZhuanzhuanNetworkError(f"MCP error {code}")
             result = body.get("result") or {}
             if result.get("isError"):
-                raise ZhuanzhuanNetworkError("MCP tool returned isError")
+                last_err = ZhuanzhuanNetworkError("MCP tool returned isError")
+                if attempt < max_attempts:
+                    time.sleep(network_backoffs[min(attempt - 1, len(network_backoffs) - 1)])
+                    continue
+                raise last_err
             content = result.get("content") or []
             if content and isinstance(content[0], dict):
                 return str(content[0].get("text") or "")
@@ -544,45 +568,32 @@ class _McpClient:
 
 
 def _create_working_client(token: str, *, emit=lambda m: None) -> tuple[_McpClient, str]:
-    """Try direct MCP connection first; auto-fallback to IPRoyal CN residential IP if geo-blocked."""
-    direct = _McpClient(token)
-    try:
-        raw = direct.call_tool("search", {"keyword": "Mac mini", "priceOrder": 2, "userIntent": "连通性检测"}, timeout=18)
-        parsed = json.loads(raw)
-        if isinstance(parsed, dict) and isinstance(parsed.get("items"), list):
-            return direct, "direct"
-    except (ZhuanzhuanAuthError, ZhuanzhuanRateLimitError):
-        direct.close()
-        raise
-    except Exception as err:
-        emit(f"转转 MCP 直连失败（{type(err).__name__}: {err}），尝试检测中国住宅代理回退")
-        direct.close()
-
-    proxy_cfg = proxy_config_from_env()
-    if not proxy_cfg:
-        raise ZhuanzhuanNetworkError("direct_failed_and_no_cn_proxy_configured")
-
-    try:
-        candidates = proxy_net.transport_candidates(proxy_cfg["proxyEndpoint"])
-    except Exception as err:
-        raise ZhuanzhuanNetworkError("invalid_proxy_endpoint") from err
-
-    for spec in candidates:
-        client = _McpClient(token, proxy_spec=spec, proxy_cfg=proxy_cfg)
+    """Connect directly to Zhuanzhuan MCP with automatic retries (zero residential proxy)."""
+    last_err: Exception | None = None
+    for round_no in range(1, 4):
+        direct = _McpClient(token)
         try:
-            raw = client.call_tool("search", {"keyword": "Mac mini", "priceOrder": 2, "userIntent": "中国 IP 连通性检测"}, timeout=22)
+            raw = direct.call_tool(
+                "search",
+                {"keyword": "Mac mini", "priceOrder": 2, "userIntent": "连通性检测"},
+                timeout=20,
+                max_attempts=3,
+            )
             parsed = json.loads(raw)
             if isinstance(parsed, dict) and isinstance(parsed.get("items"), list):
-                emit("转转 MCP 已自动切换至中国住宅代理通道（CN）")
-                return client, "cn_residential_proxy"
+                return direct, "direct"
+            last_err = ZhuanzhuanNetworkError("unexpected_probe_response")
         except (ZhuanzhuanAuthError, ZhuanzhuanRateLimitError):
-            client.close()
+            direct.close()
             raise
-        except Exception:
-            client.close()
-            continue
+        except Exception as err:
+            last_err = err
+            emit(f"转转 MCP 直连第 {round_no}/3 轮失败（{type(err).__name__}: {err}），等待自动重试（零住宅代理）")
+        direct.close()
+        if round_no < 3:
+            time.sleep(3.0 * round_no)
 
-    raise ZhuanzhuanNetworkError("direct_and_cn_proxy_both_failed")
+    raise ZhuanzhuanNetworkError(f"direct_retry_exhausted:{last_err}")
 
 
 def _preserve_existing(
@@ -664,7 +675,7 @@ def collect_all(
     existing: dict[str, Any] | None = None,
     workers: int = 2,
     enrich_details: bool = True,
-    max_new_details: int = 45,
+    max_new_details: int | None = None,
     allow_preserve_on_auth_error: bool = True,
     emit=lambda m: None,
 ) -> dict[str, Any]:
@@ -772,10 +783,10 @@ def collect_all(
                 need_detail.append(entry)
 
         if enrich_details and need_detail and not rate_limited:
-            batch = need_detail[: max(0, int(max_new_details))]
+            batch = need_detail if max_new_details is None else need_detail[: max(0, int(max_new_details))]
             emit(
                 f"转转 product_detail：复用缓存 {len(details_map)} 台，"
-                f"本次三品类轮询补全 {len(batch)}/{len(need_detail)} 台新品质检详情"
+                f"本次三品类低价轮询全量补全 {len(batch)}/{len(need_detail)} 台验机详情"
             )
             for iid, (_cat, sit) in batch:
                 args = {
@@ -784,14 +795,14 @@ def collect_all(
                     "metric": _clean_text(sit.get("metric") or ""),
                 }
                 try:
-                    time.sleep(0.55)
-                    txt = client.call_tool("product_detail", args, timeout=22)
+                    time.sleep(0.75)
+                    txt = client.call_tool("product_detail", args, timeout=22, max_attempts=4)
                     details_map[iid] = parse_product_detail_text(txt)
                 except ZhuanzhuanAuthError:
                     raise
                 except ZhuanzhuanRateLimitError:
                     detail_errors += 1
-                    emit("转转 product_detail 触发限流（-32029），保留已补全结果并停止继续拉取详情")
+                    emit("转转 product_detail 重试后仍触发限流（-32029），保留已补全结果并停止继续拉取详情")
                     break
                 except Exception:
                     detail_errors += 1
@@ -811,7 +822,7 @@ def collect_all(
         if rec is not None:
             records.append(rec)
 
-    records.sort(key=lambda r: (float(r["amount"]), r["category"], r["infoId"]))
+    records.sort(key=lambda r: (effective_price_cny(r), float(r["amount"]), r["category"], r["infoId"]))
     by_cat = {c: sum(1 for it in records if it["category"] == c) for c in CATEGORY_META}
     detail_loaded = sum(1 for it in records if it["detailLoaded"])
     emit(

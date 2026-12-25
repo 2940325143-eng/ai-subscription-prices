@@ -646,6 +646,16 @@ def main() -> int:
                     assert page.locator("table.refurb-table .refurb-mobile-local").first.is_visible()
                     assert page.locator("table.refurb-table .refurb-mobile-buy").first.is_visible()
                 if vp["width"] == 1440:
+                    # Verify '#' rank header stays sticky when scrolling vertically
+                    rank_style = page.evaluate("(() => { const th = document.querySelector('table.refurb-table th.rank-head'); const cs = getComputedStyle(th); return { position: cs.position, top: cs.top }; })()")
+                    assert rank_style["position"] == "sticky" and rank_style["top"] == "0px", f"Expected sticky rank header on #zhuanzhuan, got {rank_style}"
+                    th_before = page.locator("table.refurb-table th.rank-head").bounding_box()
+                    page.evaluate("document.getElementById('priceTableScroll').scrollTop = 300")
+                    page.wait_for_timeout(150)
+                    th_after = page.locator("table.refurb-table th.rank-head").bounding_box()
+                    assert th_before and th_after and abs(th_before["y"] - th_after["y"]) < 2.0, f"Rank header moved on vertical scroll: {th_before} -> {th_after}"
+                    page.evaluate("document.getElementById('priceTableScroll').scrollTop = 0")
+
                     page.get_by_role("button", name="💻 Mac mini", exact=True).click()
                     assert page.locator("#refurbSpecFilters").is_visible()
                     assert page.locator("#refurbPrimaryLabel").inner_text().strip() == "芯片"

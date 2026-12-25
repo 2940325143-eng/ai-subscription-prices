@@ -647,12 +647,14 @@ def _finalize_zhuanzhuan_mcp(prod: dict[str, Any], fx: dict[str, Any]) -> dict[s
             and re.fullmatch(r"[A-Z]{3}", str(item.get("currency") or "")) is not None
         )
 
-    def sort_key(item: dict[str, Any]) -> tuple[float, float, str, str]:
+    def sort_key(item: dict[str, Any]) -> tuple[float, float, float, str, str]:
         amt = float(item["amount"])
+        promo = item.get("promoPrice")
+        eff = float(promo) if (type(promo) in (int, float) and math.isfinite(promo) and 0 < float(promo) < amt) else amt
         cur = str(item["currency"]).upper()
         rate_val = (rates.get(cur) or {}).get("rate")
-        eur = (amt / float(rate_val)) if (isinstance(rate_val, (int, float)) and rate_val > 0) else float("inf")
-        return (eur, amt, str(item.get("category") or ""), str(item.get("infoId") or ""))
+        eur = (eff / float(rate_val)) if (isinstance(rate_val, (int, float)) and rate_val > 0) else float("inf")
+        return (eur, eff, amt, str(item.get("category") or ""), str(item.get("infoId") or ""))
 
     items = [it for it in (prod.get("items") or []) if valid_item(it)]
     items.sort(key=sort_key)

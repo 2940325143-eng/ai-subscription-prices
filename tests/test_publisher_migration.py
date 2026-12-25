@@ -221,8 +221,13 @@ class PublisherAndMigrationTests(unittest.TestCase):
         self.assertGreater(zz["summary"]["pixelCount"], 0)
         self.assertGreater(zz["summary"]["surfaceCount"], 0)
         self.assertGreater(zz["summary"]["detailLoadedCount"], 0)
-        zz_prices = [it["amount"] for it in zz["items"]]
-        self.assertEqual(zz_prices, sorted(zz_prices), "Zhuanzhuan items must be sorted ascending by CNY")
+        zz_prices = [
+            float(it["promoPrice"])
+            if (isinstance(it.get("promoPrice"), (int, float)) and 0 < float(it["promoPrice"]) < float(it["amount"]))
+            else float(it["amount"])
+            for it in zz["items"]
+        ]
+        self.assertEqual(zz_prices, sorted(zz_prices), "Zhuanzhuan items must be sorted ascending by post-coupon CNY")
 
     def test_manual_override_clears_tr_suspect_and_retains_raw_observed(self):
         pub = json.loads(PUBLISHED_PATH.read_text(encoding="utf-8"))

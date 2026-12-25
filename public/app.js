@@ -310,7 +310,7 @@ export const PRODUCT_CONFIG = Object.freeze({
     title: '转转在售',
     eyebrow: 'OFFICIAL ZHUANZHUAN OPEN PLATFORM MCP · SEARCH + PRODUCT_DETAIL',
     description: '通过转转开放平台官方 MCP（search + product_detail）实时监控转转在售的苹果 Mac mini、谷歌 Pixel 手机与微软 Surface 电脑，自动去重并过滤键盘/保护壳等配件，展示成色、配置、满减券与官方验质检详情。',
-    note: '所有在售记录均按当前所选币种（人民币 / 港币 / 欧元）实时升序排列；点击任意条目可展开 product_detail 拉取的官方验质检项、瑕疵明细、服务权益与转转直达链接。云端每日 05:05 巡检优先直连，若境外出口受限则自动回退中国住宅代理。',
+    note: '三个品类均按券后价（无券时按标价）实时折算升序排列，原价以小字角标展示；点击任意条目可展开 product_detail 拉取的官方验质检项、瑕疵明细、服务权益与转转直达链接。零住宅代理直连采集，异常自动退避重试，每日 05:05 自动同步。',
     footnote: '商品为转转平台官方验/二手优品实时在售库存，标价为人民币标价（部分支持满减券，已标出券后参考价）。点击「购买 ↗」直接跳转转转商品页；切换顶部分类可开启对应芯片/机型、内存/容量与成色动态下拉筛选。',
     plans: Object.freeze([]),
     filters: Object.freeze([
@@ -468,6 +468,46 @@ export function getZhuanzhuanSpecOptions(prod, categoryKey = 'all') {
   };
 }
 
+export function zhuanzhuanEffectiveAmount(item) {
+  const orig = Number(item?.amount);
+  const promo = Number(item?.promoPrice);
+  if (Number.isFinite(promo) && promo > 0 && (!Number.isFinite(orig) || promo < orig)) {
+    return promo;
+  }
+  return Number.isFinite(orig) && orig > 0 ? orig : null;
+}
+
+export function sortZhuanzhuanItemsAscending(items, fx = state.fx, targetCurrency = state.displayCurrency) {
+  return (items || [])
+    .map((item) => {
+      const effectiveAmount = zhuanzhuanEffectiveAmount(item);
+      const hasPromo =
+        Number.isFinite(Number(item?.promoPrice)) &&
+        Number(item.promoPrice) > 0 &&
+        Number.isFinite(Number(item?.amount)) &&
+        Number(item.promoPrice) < Number(item.amount);
+      return {
+        item,
+        effectiveAmount,
+        hasPromo,
+        eur: convertedAmountFromPrice(effectiveAmount, item.currency, fx, 'EUR'),
+        converted: convertedAmountFromPrice(effectiveAmount, item.currency, fx, targetCurrency),
+        originalConverted: hasPromo
+          ? convertedAmountFromPrice(item.amount, item.currency, fx, targetCurrency)
+          : null,
+      };
+    })
+    .filter((entry) => entry.effectiveAmount != null)
+    .sort(
+      (a, b) =>
+        (a.eur ?? Number.POSITIVE_INFINITY) - (b.eur ?? Number.POSITIVE_INFINITY) ||
+        (a.effectiveAmount ?? Number.POSITIVE_INFINITY) - (b.effectiveAmount ?? Number.POSITIVE_INFINITY) ||
+        (Number(a.item.amount) || Number.POSITIVE_INFINITY) - (Number(b.item.amount) || Number.POSITIVE_INFINITY) ||
+        String(a.item.category || '').localeCompare(String(b.item.category || '')) ||
+        String(a.item.id || '').localeCompare(String(b.item.id || '')),
+    );
+}
+
 export function filterZhuanzhuanItems(
   prod,
   categoryKey = 'all',
@@ -494,7 +534,7 @@ export function filterZhuanzhuanItems(
     return true;
   });
   return {
-    items: sortRefurbishedItemsAscending(items, fx, targetCurrency),
+    items: sortZhuanzhuanItemsAscending(items, fx, targetCurrency),
     hasSpecFilter: Boolean(pVal || sVal || cVal),
   };
 }
@@ -3404,10 +3444,15 @@ function openZhuanzhuanDetailDialog(item) {
   document.getElementById('detailTitle').textContent =
     `转转在售 · ${item.categoryLabel} · ${item.modelLabel}${item.condition ? ` (${item.condition})` : ''}`;
 
-  const valActive = convertedAmountFromPrice(item.amount, item.currency, state.fx, state.displayCurrency);
-  const valCny = convertedAmountFromPrice(item.amount, item.currency, state.fx, 'CNY');
-  const valHkd = convertedAmountFromPrice(item.amount, item.currency, state.fx, 'HKD');
-  const valEur = convertedAmountFromPrice(item.amount, item.currency, state.fx, 'EUR');
+  const effectiveAmt = zhuanzhuanEffectiveAmount(item) ?? item.amount;
+  const hasPromo =
+    Number.isFinite(Number(item.promoPrice)) &&
+    Number(item.promoPrice) > 0 &&
+    Number(item.promoPrice) < Number(item.amount);
+  const valActive = convertedAmountFromPrice(effectiveAmt, item.currency, state.fx, state.displayCurrency);
+  const valCny = convertedAmountFromPrice(effectiveAmt, item.currency, state.fx, 'CNY');
+  const valHkd = convertedAmountFromPrice(effectiveAmt, item.currency, state.fx, 'HKD');
+  const valEur = convertedAmountFromPrice(effectiveAmt, item.currency, state.fx, 'EUR');
   const safeUrl = safeSourceUrl(item.productUrl);
   const srcLink = safeUrl
     ? `<a href="${escapeHTML(safeUrl)}" target="_blank" rel="noopener noreferrer">${escapeHTML(safeUrl)} ↗</a>`
@@ -3432,13 +3477,14 @@ function openZhuanzhuanDetailDialog(item) {
         .join('')}</ul></div>`
     : '';
 
-  const promoNote = item.promotion
-    ? ` · 优惠：${escapeHTML(item.promotion)}${item.promoPrice ? `（券后约 ¥${item.promoPrice.toLocaleString('en-US')}）` : ''}`
+  const origSup = hasPromo
+    ? `<sup class="zz-orig-inline">原价 <s>${escapeHTML(formatMoney(item.amount, item.currency))}</s></sup>`
     : '';
+  const promoNote = item.promotion ? ` · 优惠：${escapeHTML(item.promotion)}` : '';
 
   document.getElementById('detailBody').innerHTML = `
-    <div class="detail-price">${escapeHTML(formatMoney(item.amount, item.currency))}</div>
-    <div class="detail-eur">${escapeHTML(formatOneTimeConverted(valActive))}（成色 ${escapeHTML(item.condition || '—')}${promoNote}）</div>
+    <div class="detail-price">${escapeHTML(formatMoney(effectiveAmt, item.currency))}${origSup}</div>
+    <div class="detail-eur">${hasPromo ? '券后到手约 ' : ''}${escapeHTML(formatOneTimeConverted(valActive))}（成色 ${escapeHTML(item.condition || '—')}${promoNote}）</div>
     <div class="detail-reason">${escapeHTML(item.title || item.modelLabel)}</div>
     <dl class="detail-grid">
       <dt>商品 ID</dt><dd>${escapeHTML(item.infoId || '—')}</dd>
@@ -3465,9 +3511,9 @@ function renderZhuanzhuanView(prod) {
   const excludedPanel = document.getElementById('excludedPanel');
 
   const allItems = prod?.items || [];
-  const miniBest = sortRefurbishedItemsAscending(allItems.filter((it) => it.category === 'mac_mini'), state.fx, state.displayCurrency)[0] || null;
-  const pixelBest = sortRefurbishedItemsAscending(allItems.filter((it) => it.category === 'pixel'), state.fx, state.displayCurrency)[0] || null;
-  const surfaceBest = sortRefurbishedItemsAscending(allItems.filter((it) => it.category === 'surface'), state.fx, state.displayCurrency)[0] || null;
+  const miniBest = sortZhuanzhuanItemsAscending(allItems.filter((it) => it.category === 'mac_mini'), state.fx, state.displayCurrency)[0] || null;
+  const pixelBest = sortZhuanzhuanItemsAscending(allItems.filter((it) => it.category === 'pixel'), state.fx, state.displayCurrency)[0] || null;
+  const surfaceBest = sortZhuanzhuanItemsAscending(allItems.filter((it) => it.category === 'surface'), state.fx, state.displayCurrency)[0] || null;
 
   grid.classList.remove('cols-5', 'cols-2');
   grid.classList.add('cols-3');
@@ -3475,13 +3521,16 @@ function renderZhuanzhuanView(prod) {
     if (!entry) {
       return `<div class="minimum-card ${tone}"><div class="card-heading"><span>${escapeHTML(label)}</span><span class="source-label">转转 MCP</span></div><div class="empty-minimum">${escapeHTML(emptyText)}</div></div>`;
     }
-    const { item, converted } = entry;
+    const { item, effectiveAmount, hasPromo, converted } = entry;
     const specLine = zzSpecsList(item).slice(0, 3).join(' · ');
+    const origCorner = hasPromo
+      ? `<sup class="zz-orig-inline">原价 <s>¥${Number(item.amount).toLocaleString('en-US')}</s></sup>`
+      : '';
     return `<button type="button" class="minimum-card ${tone}" data-zz-best="${escapeHTML(cardKey)}">
       <div class="card-heading"><span>${escapeHTML(label)}</span><span class="source-label">成色 ${escapeHTML(item.condition || '—')}</span></div>
       <div class="minimum-country">${escapeHTML(item.modelLabel)}</div>
-      <div class="minimum-local">${escapeHTML(formatMoney(item.amount, item.currency))}</div>
-      <div class="minimum-eur">${escapeHTML(formatOneTimeConverted(converted))}${item.promotion ? ` · ${escapeHTML(item.promotion)}` : ''}</div>
+      <div class="minimum-local">${escapeHTML(formatMoney(effectiveAmount, item.currency))}${origCorner}</div>
+      <div class="minimum-eur">${hasPromo ? '券后 ' : ''}${escapeHTML(formatOneTimeConverted(converted))}${item.promotion ? ` · ${escapeHTML(item.promotion)}` : ''}</div>
       ${specLine ? `<div class="refurb-specs-card">${escapeHTML(specLine)}</div>` : ''}
     </button>`;
   };
@@ -3502,7 +3551,7 @@ function renderZhuanzhuanView(prod) {
   });
   const s = prod?.summary || {};
   document.getElementById('minimumSubtle').textContent =
-    `Mac mini ${s.macMiniCount ?? 0} / Pixel ${s.pixelCount ?? 0} / Surface ${s.surfaceCount ?? 0} · 点击卡片查看质检与链接`;
+    `Mac mini ${s.macMiniCount ?? 0} / Pixel ${s.pixelCount ?? 0} / Surface ${s.surfaceCount ?? 0} · 按券后价升序 · 点击卡片查看质检与链接`;
 
   if (state.tierFilter !== 'all') {
     const opts = getZhuanzhuanSpecOptions(prod, state.tierFilter);
@@ -3552,7 +3601,7 @@ function renderZhuanzhuanView(prod) {
       <th scope="col" class="refurb-cat-head">品类</th>
       <th scope="col" class="refurb-region-head">成色</th>
       <th scope="col" class="refurb-model-head">在售机型与质检配置</th>
-      <th scope="col" class="refurb-num-head refurb-local-head">转转标价</th>
+      <th scope="col" class="refurb-num-head refurb-local-head">券后价</th>
       <th scope="col" class="refurb-num-head refurb-conv-head">折合${escapeHTML(curMeta.label)} ↑</th>
       <th scope="col" class="refurb-num-head refurb-link-head">转转直达</th>
     </tr>
@@ -3561,7 +3610,7 @@ function renderZhuanzhuanView(prod) {
 
   const renderRows = (list) =>
     list
-      .map(({ item, converted }, idx) => {
+      .map(({ item, effectiveAmount, hasPromo, converted, originalConverted }, idx) => {
         itemMap.set(item.id, item);
         const safeUrl = safeSourceUrl(item.productUrl);
         const specs = zzSpecsList(item);
@@ -3576,7 +3625,7 @@ function renderZhuanzhuanView(prod) {
           ? `<span class="refurb-cat-badge zz-cond refurb-stock-inline">${escapeHTML(item.condition)}</span>`
           : '';
         const promoChip = item.promotion
-          ? `<span class="refurb-spec-chip refurb-promo-chip">${escapeHTML(item.promotion)}${item.promoPrice ? `→¥${item.promoPrice}` : ''}</span>`
+          ? `<span class="refurb-spec-chip refurb-promo-chip">${escapeHTML(item.promotion)}</span>`
           : '';
         const inspChip =
           item.detailLoaded && item.inspectionSummary
@@ -3588,8 +3637,17 @@ function renderZhuanzhuanView(prod) {
         const mobileBuyHtml = safeUrl
           ? `<a class="refurb-mobile-buy" href="${escapeHTML(safeUrl)}" target="_blank" rel="noopener noreferrer">购买 ↗</a>`
           : '';
-        const localText = formatMoney(item.amount, item.currency);
-        const promoSub = item.promoPrice ? `<div class="refurb-promo-sub">券后约 ¥${item.promoPrice.toLocaleString('en-US')}</div>` : '';
+        const effectiveText = formatMoney(effectiveAmount, item.currency);
+        const origLocalSub = hasPromo
+          ? `<div class="zz-orig-sub">原价 <s>¥${Number(item.amount).toLocaleString('en-US')}</s></div>`
+          : '';
+        const origConvSub =
+          hasPromo && originalConverted != null
+            ? `<div class="zz-orig-sub">原价 <s>${escapeHTML(formatOneTimeConverted(originalConverted))}</s></div>`
+            : '';
+        const mobileSub = hasPromo
+          ? `${item.promotion ? `${item.promotion} · ` : ''}原价 ¥${Number(item.amount).toLocaleString('en-US')}`
+          : effectiveText;
         return `<tr>
           <td class="rank-cell">${idx + 1}</td>
           <td class="refurb-cat-cell">${catBadge}</td>
@@ -3600,10 +3658,11 @@ function renderZhuanzhuanView(prod) {
               <div class="refurb-specs">${promoChip}${specs.map((sp) => `<span class="refurb-spec-chip">${escapeHTML(sp)}</span>`).join('')}${inspChip}</div>
             </button>
           </td>
-          <td class="refurb-num-cell refurb-local-cell">${escapeHTML(localText)}${promoSub}</td>
+          <td class="refurb-num-cell refurb-local-cell"><div class="zz-price-main${hasPromo ? ' discounted' : ''}">${escapeHTML(effectiveText)}</div>${origLocalSub}</td>
           <td class="refurb-num-cell sorted">
             <div class="refurb-conv-price">${escapeHTML(formatOneTimeConverted(converted))}</div>
-            <div class="refurb-mobile-local">${escapeHTML(localText)}${item.promoPrice ? ` · 券后¥${item.promoPrice}` : ''}</div>
+            ${origConvSub}
+            <div class="refurb-mobile-local">${escapeHTML(mobileSub)}</div>
             ${mobileBuyHtml}
           </td>
           <td class="refurb-link-cell">${buyHtml}</td>
@@ -3621,7 +3680,7 @@ function renderZhuanzhuanView(prod) {
       ['surface', '🖥️ 微软 Surface'],
     ]) {
       const sub = filtered.items.filter((x) => x.item.category === ck);
-      chunks.push(`<tr class="refurb-section-row"><td colspan="7">${title}（升序 · 共 ${sub.length} 台在售）</td></tr>`);
+      chunks.push(`<tr class="refurb-section-row"><td colspan="7">${title}（按券后价升序 · 共 ${sub.length} 台在售）</td></tr>`);
       if (sub.length) {
         chunks.push(renderRows(sub));
       } else {
@@ -3648,7 +3707,7 @@ function renderZhuanzhuanView(prod) {
   }
   const specHint = specParts.length ? ` · 已筛选：${specParts.join(' / ')}` : '';
   document.getElementById('tableStats').textContent =
-    `当前显示 ${filtered.items.length} 台转转在售设备（点击任意条目查看 product_detail 质检明细${specHint} · 按${curMeta.label}升序）`;
+    `当前显示 ${filtered.items.length} 台转转在售设备（点击任意条目查看 product_detail 质检明细${specHint} · 按券后${curMeta.label}升序）`;
 
   if (excludedPanel) excludedPanel.hidden = true;
   if (typeof requestAnimationFrame === 'function') requestAnimationFrame(syncScrollAssist);

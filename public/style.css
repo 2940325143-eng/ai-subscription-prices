@@ -251,7 +251,8 @@ table.giftcard-table td.gc-link-cell { padding: 12px 14px; border-left: 1px soli
 }
 table.refurb-table { width: 100%; min-width: 0; }
 table.refurb-table th, table.refurb-table td { padding: 7px 6px; }
-table.refurb-table th.rank-head, table.refurb-table td.rank-cell { position: static; width: 30px; min-width: 30px; max-width: 30px; text-align: center; padding: 7px 3px; }
+table.refurb-table th.rank-head { position: sticky; top: 0; left: 0; z-index: 6; width: 30px; min-width: 30px; max-width: 30px; text-align: center; padding: 7px 3px; background: #f8fafd; }
+table.refurb-table td.rank-cell { position: static; width: 30px; min-width: 30px; max-width: 30px; text-align: center; padding: 7px 3px; }
 table.refurb-table th.refurb-num-head { text-align: right; white-space: nowrap; }
 table.refurb-table tr.refurb-section-row td {
   background: #f4f7fc; color: #364966; font-size: 12px; font-weight: 700;
@@ -273,6 +274,12 @@ table.refurb-table .refurb-cat-badge.zz-surface { background: #eef2ff; color: #4
 table.refurb-table .refurb-cat-badge.zz-cond { background: #f8fafc; color: #334155; border: 1px solid #cbd5e1; }
 table.refurb-table .refurb-promo-chip { background: #fff1f2; color: #be123c; border-color: #fecdd3; font-weight: 600; }
 table.refurb-table .refurb-promo-sub { font-size: 10px; color: #be123c; margin-top: 2px; font-weight: 550; }
+table.refurb-table .zz-price-main { font-weight: 650; color: var(--ink); }
+table.refurb-table .zz-price-main.discounted { color: #be123c; }
+table.refurb-table .zz-orig-sub { font-size: 10px; color: #8c98ab; margin-top: 2px; font-weight: 450; }
+table.refurb-table .zz-orig-sub s { text-decoration: line-through; }
+.zz-orig-inline { font-size: 10.5px; color: #8c98ab; font-weight: 450; margin-left: 5px; vertical-align: super; white-space: nowrap; }
+.zz-orig-inline s { text-decoration: line-through; }
 table.refurb-table tr.refurb-oos-row { opacity: .72; }
 table.refurb-table .refurb-msrp { font-size: 10px; color: #8c98ab; text-decoration: line-through; margin-top: 2px; font-weight: 400; }
 table.refurb-table .refurb-stock-inline { display: none; margin-left: 4px; vertical-align: middle; }

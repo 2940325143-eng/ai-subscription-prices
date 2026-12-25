@@ -79,7 +79,7 @@ inspection=设备功能
         self.assertEqual(len(res["items"]), 1)
         self.assertEqual(res["summary"]["pixelCount"], 1)
 
-    def test_rate_limit_does_not_fall_back_to_proxy_and_preserves_snapshot(self):
+    def test_rate_limit_and_direct_retry_never_use_proxy_and_preserve_snapshot(self):
         existing = {
             "webUpdatedAt": "2026-12-25T05:05:00+00:00",
             "transportMode": "direct",
@@ -90,14 +90,30 @@ inspection=设备功能
         with (
             patch.object(zhuanzhuan_mcp, "load_mcp_token", return_value="dummy-token"),
             patch.object(zhuanzhuan_mcp._McpClient, "call_tool", side_effect=zhuanzhuan_mcp.ZhuanzhuanRateLimitError("MCP -32029")),
-            patch.object(zhuanzhuan_mcp, "proxy_config_from_env") as mock_proxy,
         ):
             res = zhuanzhuan_mcp.collect_all(existing=existing, allow_preserve_on_auth_error=True)
-        mock_proxy.assert_not_called()
         self.assertEqual(res["tokenStatus"], "rate_limited")
         self.assertEqual(res["transportMode"], "direct")
         self.assertEqual(len(res["items"]), 1)
         self.assertEqual(res["summary"]["surfaceCount"], 1)
+
+        # Direct network failure retries 3 rounds automatically without touching residential proxy
+        calls = {"n": 0}
+
+        def _flaky_call(self_client, name, args, **kwargs):
+            calls["n"] += 1
+            if calls["n"] < 3:
+                raise zhuanzhuan_mcp.ZhuanzhuanNetworkError("timeout")
+            return '{"items": []}'
+
+        with (
+            patch.object(zhuanzhuan_mcp._McpClient, "call_tool", new=_flaky_call),
+            patch.object(zhuanzhuan_mcp.time, "sleep", return_value=None),
+        ):
+            client, mode = zhuanzhuan_mcp._create_working_client("dummy-token")
+            client.close()
+        self.assertEqual(mode, "direct")
+        self.assertEqual(calls["n"], 3)
 
 
 if __name__ == "__main__":
